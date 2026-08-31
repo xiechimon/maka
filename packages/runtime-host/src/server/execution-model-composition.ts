@@ -163,8 +163,11 @@ export async function createHostAiSdkBackend(input: HostAiSdkBackendInput): Prom
     modelId: target.model,
     endpoint: effectiveModelRuntime.baseUrl,
     wire: effectiveModelRuntime.wire,
+    requestBodyOverlayRevision: target.requestPrefixDomainBasis.requestBodyOverlayRevision,
+    networkProxy: target.requestPrefixDomainBasis.networkProxy,
     connectionCredential: target.requestPrefixDomainBasis.connectionCredential,
     requestHeadersCredential: target.requestPrefixDomainBasis.requestHeadersCredential,
+    networkProxyCredential: target.requestPrefixDomainBasis.networkProxyCredential,
   });
   const contextWindow = resolveSelectedModelContextWindow(target.connection, target.model);
   let modelComposition: HostRunComposer;

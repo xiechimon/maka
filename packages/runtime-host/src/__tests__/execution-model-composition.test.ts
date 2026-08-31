@@ -613,24 +613,44 @@ test('provider dispatch fails closed when the Run Composition commit fails', asy
 
 test('canonical attempts carry the dispatch-owned credential and transport domain', async () => {
   const provider = await startProvider();
-  const send = async (credentialRevision: number): Promise<ModelCallAttempt> => {
+  let sendIndex = 0;
+  type NetworkProxy = ReturnType<typeof createDefaultRuntimePolicy>['networkProxy'];
+  const proxy = (overrides: Partial<NetworkProxy> = {}): NetworkProxy => ({
+    enabled: true,
+    protocol: 'http',
+    host: 'proxy.example',
+    port: 8080,
+    authEnabled: false,
+    username: '',
+    bypassList: [],
+    autoBypassDomains: [],
+    ...overrides,
+  });
+  const send = async (
+    customization: Parameters<typeof readyExecutionConnection>[1] = {},
+  ): Promise<ModelCallAttempt> => {
+    sendIndex += 1;
     const attempts: ModelCallAttempt[] = [];
     const backend = await createHostAiSdkBackend(
       backendCreationFixture({
         abortSignal: new AbortController().signal,
         resolveExecutionConnection: async () =>
-          readyExecutionConnection(provider.baseUrl, { credentialRevision }),
+          readyExecutionConnection(provider.baseUrl, customization),
         readPricing: async () => ({ revision: 0, overrides: [] }),
         recordModelCallAttempt: async ({ attempt }) => {
           attempts.push(attempt);
         },
+        createFetchTransport: () => ({
+          fetch: globalThis.fetch,
+          close: async () => undefined,
+        }),
       }),
     );
     try {
       for await (const _event of backend.send({
-        invocationId: `domain-invocation-${credentialRevision}`,
-        runId: `domain-run-${credentialRevision}`,
-        turnId: `domain-turn-${credentialRevision}`,
+        invocationId: `domain-invocation-${sendIndex}`,
+        runId: `domain-run-${sendIndex}`,
+        turnId: `domain-turn-${sendIndex}`,
         text: 'Keep this semantic request stable.',
         context: [],
       })) {
@@ -644,10 +664,69 @@ test('canonical attempts carry the dispatch-owned credential and transport domai
   };
 
   try {
-    const before = await send(1);
-    const afterCredentialRotation = await send(2);
+    const before = await send();
+    const afterCredentialRotation = await send({ credentialRevision: 2 });
+    const afterRequestOverlay = await send({
+      connectionRevision: 2,
+      requestBodyOverlay: { partition: 'other' },
+    });
+    const beforeRequestOverlayReorder = await send({
+      connectionRevision: 3,
+      requestBodyOverlay: { required: ['alpha', 'beta'] },
+    });
+    const afterRequestOverlayReorder = await send({
+      connectionRevision: 4,
+      requestBodyOverlay: { required: ['beta', 'alpha'] },
+    });
+    const afterProxyChange = await send({
+      networkProxy: proxy(),
+    });
+    const beforeProxyCredentialRotation = await send({
+      networkProxy: proxy({ authEnabled: true, username: 'proxy-user' }),
+      proxyCredentialRevision: 1,
+    });
+    const afterProxyCredentialRotation = await send({
+      networkProxy: proxy({ authEnabled: true, username: 'proxy-user' }),
+      proxyCredentialRevision: 2,
+    });
+    const dormantDirectProxy = await send({
+      networkProxy: proxy({
+        enabled: false,
+        host: 'dormant.example',
+        port: 9000,
+        username: 'ignored',
+      }),
+    });
+    const beforeEquivalentProxyNormalization = await send({
+      networkProxy: proxy({
+        username: 'ignored-a',
+        bypassList: [' LOCALHOST ', '*.Example'],
+        autoBypassDomains: ['localhost'],
+      }),
+    });
+    const afterEquivalentProxyNormalization = await send({
+      networkProxy: proxy({
+        username: 'ignored-b',
+        bypassList: ['*.example', 'localhost'],
+      }),
+    });
     assert.match(before.requestPrefixDomain ?? '', /^sha256:[a-f0-9]{64}$/);
     assert.notEqual(afterCredentialRotation.requestPrefixDomain, before.requestPrefixDomain);
+    assert.notEqual(afterRequestOverlay.requestPrefixDomain, before.requestPrefixDomain);
+    assert.notEqual(
+      afterRequestOverlayReorder.requestPrefixDomain,
+      beforeRequestOverlayReorder.requestPrefixDomain,
+    );
+    assert.notEqual(afterProxyChange.requestPrefixDomain, before.requestPrefixDomain);
+    assert.notEqual(
+      afterProxyCredentialRotation.requestPrefixDomain,
+      beforeProxyCredentialRotation.requestPrefixDomain,
+    );
+    assert.equal(dormantDirectProxy.requestPrefixDomain, before.requestPrefixDomain);
+    assert.equal(
+      afterEquivalentProxyNormalization.requestPrefixDomain,
+      beforeEquivalentProxyNormalization.requestPrefixDomain,
+    );
   } finally {
     await provider.close();
   }
@@ -3738,14 +3817,17 @@ function readyExecutionConnection(
   customization: {
     readonly requestHeaders?: Readonly<Record<string, string>>;
     readonly requestBodyOverlay?: Readonly<Record<string, unknown>>;
+    readonly connectionRevision?: number;
     readonly credentialRevision?: number;
+    readonly networkProxy?: ReturnType<typeof createDefaultRuntimePolicy>['networkProxy'];
+    readonly proxyCredentialRevision?: number;
   } = {},
 ) {
   return {
     kind: 'ready',
     connection: {
       connectionId: '11111111-1111-4111-8111-111111111111',
-      revision: 1,
+      revision: customization.connectionRevision ?? 1,
       slug: 'backend-creation-connection',
       providerType: 'moonshot',
       ...(baseUrl ? { baseUrl } : {}),
@@ -3762,7 +3844,7 @@ function readyExecutionConnection(
         },
       ],
     },
-    networkProxy: { enabled: false },
+    networkProxy: customization.networkProxy ?? { enabled: false },
     secretMaterial: {
       connection: {
         secret: API_KEY,
@@ -3788,6 +3870,16 @@ function readyExecutionConnection(
             },
           }
         : {}),
+      ...(customization.proxyCredentialRevision === undefined
+        ? {}
+        : {
+            networkProxy: {
+              secret: 'proxy-password',
+              credentialId: '44444444-4444-4444-8444-444444444444',
+              revision: customization.proxyCredentialRevision,
+              locator: { scope: 'network_proxy' },
+            },
+          }),
     },
   };
 }

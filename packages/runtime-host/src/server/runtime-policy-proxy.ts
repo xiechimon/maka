@@ -20,20 +20,59 @@
 import type { RuntimePolicy } from '@maka/core/runtime-policy';
 import type { ProxiedFetchProxy } from '@maka/runtime/network/scoped-fetch-transport';
 
+export type RuntimePolicyProxyDomainBasis =
+  | { readonly kind: 'direct' }
+  | {
+      readonly kind: 'proxy';
+      readonly type: RuntimePolicy['networkProxy']['protocol'];
+      readonly host: string;
+      readonly port: number;
+      readonly authentication:
+        | { readonly kind: 'none' }
+        | { readonly kind: 'credentials'; readonly username: string };
+      readonly bypassList: readonly string[];
+    };
+
+/** The secret-free transport semantics shared by dispatch and diagnostics. */
+export function runtimePolicyProxyDomainBasis(
+  proxy: RuntimePolicy['networkProxy'],
+): RuntimePolicyProxyDomainBasis {
+  if (!proxy.enabled) return { kind: 'direct' };
+  return {
+    kind: 'proxy',
+    type: proxy.protocol,
+    host: proxy.host.trim().toLowerCase(),
+    port: proxy.port,
+    authentication: proxy.authEnabled
+      ? { kind: 'credentials', username: proxy.username }
+      : { kind: 'none' },
+    bypassList: [
+      ...new Set(
+        [...proxy.bypassList, ...proxy.autoBypassDomains]
+          .map((pattern) => pattern.trim().toLowerCase())
+          .filter((pattern) => pattern.length > 0),
+      ),
+    ].sort(),
+  };
+}
+
 export function toRuntimePolicyProxy(
   proxy: RuntimePolicy['networkProxy'],
   password: string | undefined,
 ): ProxiedFetchProxy | null {
-  if (!proxy.enabled) return null;
-  if (proxy.authEnabled && password === undefined) {
+  const basis = runtimePolicyProxyDomainBasis(proxy);
+  if (basis.kind === 'direct') return null;
+  if (basis.authentication.kind === 'credentials' && password === undefined) {
     throw new Error('Network proxy execution admission omitted its credential');
   }
   return {
     enabled: true,
-    type: proxy.protocol,
-    host: proxy.host,
-    port: proxy.port,
-    ...(proxy.authEnabled ? { username: proxy.username, password } : {}),
-    bypassList: [...new Set([...proxy.bypassList, ...proxy.autoBypassDomains])],
+    type: basis.type,
+    host: basis.host,
+    port: basis.port,
+    ...(basis.authentication.kind === 'credentials'
+      ? { username: basis.authentication.username, password }
+      : {}),
+    bypassList: [...basis.bypassList],
   };
 }

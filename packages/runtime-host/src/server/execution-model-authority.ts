@@ -67,7 +67,11 @@ import {
   type HostOAuthExecutionAuthority,
   type HostOAuthExecutionBinding,
 } from './oauth-execution-authority.js';
-import { toRuntimePolicyProxy } from './runtime-policy-proxy.js';
+import {
+  runtimePolicyProxyDomainBasis,
+  toRuntimePolicyProxy,
+  type RuntimePolicyProxyDomainBasis,
+} from './runtime-policy-proxy.js';
 
 export interface HostGoalEvaluatorInput {
   readonly runtimePolicy: RuntimePolicyStoresWriter;
@@ -739,6 +743,7 @@ interface ResolvedExecutionTarget {
   readonly proxySecret?: string;
   readonly requestPrefixDomainBasis: {
     readonly connectionId: string;
+    readonly requestBodyOverlayRevision: number | null;
     readonly connectionCredential: {
       readonly credentialId: string;
       readonly revision: number;
@@ -747,6 +752,11 @@ interface ResolvedExecutionTarget {
       readonly credentialId: string;
       readonly revision: number;
     } | null;
+    readonly networkProxyCredential: {
+      readonly credentialId: string;
+      readonly revision: number;
+    } | null;
+    readonly networkProxy: RuntimePolicyProxyDomainBasis;
   };
 }
 
@@ -865,8 +875,15 @@ export async function resolveExecutionTarget(
     : {};
   const requestPrefixDomainBasis = {
     connectionId: resolved.connection.connectionId,
+    requestBodyOverlayRevision:
+      resolved.connection.requestBodyOverlay === undefined ? null : resolved.connection.revision,
     connectionCredential: credentialVersionBasis(resolved.secretMaterial.connection),
     requestHeadersCredential: credentialVersionBasis(resolved.secretMaterial.requestHeaders),
+    networkProxyCredential:
+      resolved.networkProxy.enabled && resolved.networkProxy.authEnabled
+        ? credentialVersionBasis(resolved.secretMaterial.networkProxy)
+        : null,
+    networkProxy: runtimePolicyProxyDomainBasis(resolved.networkProxy),
   };
   if (provider.authKind === 'oauth_token') {
     const material = resolved.secretMaterial.connection;
