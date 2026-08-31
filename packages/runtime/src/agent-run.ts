@@ -87,6 +87,12 @@ import {
 import { DEFAULT_TOOL_MODE, isToolMode, type ToolMode } from '@maka/core/tool-mode';
 import { materializeRuntimeEventTranscriptProjection } from './runtime-ledger-repair.js';
 import { cloneAndFreezeRuntimeSnapshot } from './runtime-snapshot.js';
+import {
+  deriveAttemptSemanticPrefixContinuity,
+  resolveRequestPrefixPredecessor,
+  type AttemptSemanticPrefixPredecessor,
+} from './semantic-prefix-continuity.js';
+import { withLatestContextRequestPrefix } from './latest-context-snapshot.js';
 
 export interface AgentRunActiveSession {
   sessionId: string;
@@ -455,22 +461,54 @@ export class AgentRun {
     const { attempt, latestContext } = commit;
     if (!this.input.runStore) return Promise.resolve();
     return this.enqueueRequiredRunStoreWrite('append model call attempt', async () => {
-      await this.input.runStore?.appendEvent(
+      const runStore = this.input.runStore;
+      if (!runStore) return;
+      let recordedAttempt = attempt;
+      let recordedLatestContext = latestContext;
+      if (attempt.callKind === 'main') {
+        let predecessor: AttemptSemanticPrefixPredecessor;
+        try {
+          predecessor = await resolveRequestPrefixPredecessor({
+            current: attempt,
+            lineage: this.lineage,
+            store: runStore,
+          });
+        } catch {
+          predecessor = { kind: 'unavailable' };
+        }
+        recordedAttempt = {
+          ...attempt,
+          requestPrefixPredecessor:
+            predecessor.kind === 'attempt'
+              ? { kind: 'attempt', attemptId: predecessor.attempt.attemptId }
+              : { kind: predecessor.kind },
+        };
+        if (recordedLatestContext) {
+          recordedLatestContext = withLatestContextRequestPrefix(
+            recordedLatestContext,
+            deriveAttemptSemanticPrefixContinuity(recordedAttempt, predecessor),
+          );
+        }
+      }
+      await runStore.appendEvent(
         this.sessionId,
         this.runId,
         {
           type: MODEL_CALL_ATTEMPT_EVENT_TYPE,
-          id: attempt.attemptId,
+          id: recordedAttempt.attemptId,
           runId: this.runId,
           sessionId: this.sessionId,
-          turnId: attempt.turnId,
-          ts: attempt.completedAt,
-          data: { ...attempt },
+          turnId: recordedAttempt.turnId,
+          ts: recordedAttempt.completedAt,
+          data: { ...recordedAttempt },
         },
         // The latest-context projection rides this durable append rather than
         // racing it: one commit for the request, and derived state that cannot
         // survive a metering write that failed (#2323).
-        { durable: true, ...(latestContext ? { latestContext } : {}) },
+        {
+          durable: true,
+          ...(recordedLatestContext ? { latestContext: recordedLatestContext } : {}),
+        },
       );
     });
   }

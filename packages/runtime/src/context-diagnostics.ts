@@ -39,6 +39,11 @@ import {
   validateHistoryCompactCheckpointShape,
   type HistoryCompactCheckpoint,
 } from './history-compact-checkpoint.js';
+import {
+  deriveAttemptSemanticPrefixContinuity,
+  type AttemptSemanticPrefixPredecessor,
+  type SemanticPrefixContinuity,
+} from './semantic-prefix-continuity.js';
 
 export type ContextDiagnosticsUnavailableReason = 'no_completed_request' | 'trace_unavailable';
 
@@ -98,6 +103,8 @@ export type ContextDiagnostics =
        */
       composition?: ContextDiagnosticsComposition;
       compaction?: ContextDiagnosticsCompaction;
+      /** Semantic request-prefix continuity, separate from provider cache usage. */
+      requestPrefix?: SemanticPrefixContinuity;
     };
 
 export interface ContextDiagnosticsComposition {
@@ -192,13 +199,16 @@ async function rebuildContextFromLedger(
   // legacy provider rows answer for it would resurrect the very request the
   // canonical rule declined to report.
   let sawCanonicalRecord = false;
+  const canonicalAttempts = new Map<string, ModelCallAttempt>();
   const checkpoints: CheckpointCandidate[] = [];
 
   for (const run of runs) {
     for (const event of await runStore.readEvents(sessionId, run.runId)) {
       if (event.type === METERING_EVENT_TYPE) {
         sawCanonicalRecord = true;
-        const candidate = meteringAnchor(event);
+        const attempt = canonicalAttempt(event);
+        if (attempt) canonicalAttempts.set(attempt.attemptId, attempt);
+        const candidate = attempt ? meteringAnchor(attempt) : undefined;
         if (candidate && supersedesLatestContext(candidate, anchor)) anchor = candidate;
         continue;
       }
@@ -224,6 +234,9 @@ async function rebuildContextFromLedger(
     return { status: 'unavailable', reason: 'no_completed_request' };
   }
   const boundary = latestCheckpointBefore(checkpoints, resolved);
+  const requestPrefix = resolved.attempt
+    ? rebuiltRequestPrefix(resolved.attempt, canonicalAttempts)
+    : undefined;
   const snapshot: LatestContextSnapshot = {
     schemaVersion: LATEST_CONTEXT_SNAPSHOT_SCHEMA_VERSION,
     attemptId: resolved.attemptId,
@@ -237,6 +250,7 @@ async function rebuildContextFromLedger(
     ...(resolved.contextWindow !== undefined ? { contextWindow: resolved.contextWindow } : {}),
     ...(resolved.composition ? { composition: resolved.composition } : {}),
     ...(boundary ? { compaction: contextDiagnosticsCompactionOf(boundary.checkpoint) } : {}),
+    ...(requestPrefix ? { requestPrefix } : {}),
   };
   // Repair on the way out, so this scan happens once per session rather than
   // on every panel refresh. Best-effort: the caller already has its answer,
@@ -327,6 +341,7 @@ function availableFrom(snapshot: LatestContextSnapshot): ContextDiagnostics {
     ...(snapshot.contextWindow !== undefined ? { contextWindow: snapshot.contextWindow } : {}),
     ...(snapshot.composition ? { composition: snapshot.composition } : {}),
     ...(snapshot.compaction ? { compaction: snapshot.compaction } : {}),
+    ...(snapshot.requestPrefix ? { requestPrefix: snapshot.requestPrefix } : {}),
   };
 }
 
@@ -343,6 +358,7 @@ interface MeteringAnchor {
   cacheReadInputTokens?: number;
   contextWindow?: number;
   composition?: ContextDiagnosticsComposition;
+  attempt?: ModelCallAttempt;
 }
 
 interface CheckpointCandidate {
@@ -352,13 +368,15 @@ interface CheckpointCandidate {
 }
 
 /** Only a completed MAIN call describes the conversation's own context. */
-function meteringAnchor(event: AgentRunEvent): MeteringAnchor | undefined {
-  let attempt: ModelCallAttempt;
+function canonicalAttempt(event: AgentRunEvent): ModelCallAttempt | undefined {
   try {
-    attempt = decodeModelCallAttempt(event.data);
+    return decodeModelCallAttempt(event.data);
   } catch {
     return undefined;
   }
+}
+
+function meteringAnchor(attempt: ModelCallAttempt): MeteringAnchor | undefined {
   if (attempt.callKind !== 'main' || attempt.status !== 'completed') return undefined;
   const composition = attempt.requestObservation
     ? foldPromptComposition(attempt.requestObservation.segments)
@@ -375,7 +393,23 @@ function meteringAnchor(event: AgentRunEvent): MeteringAnchor | undefined {
       : {}),
     ...(attempt.contextWindow !== undefined ? { contextWindow: attempt.contextWindow } : {}),
     ...(composition ? { composition } : {}),
+    attempt,
   };
+}
+
+function rebuiltRequestPrefix(
+  attempt: ModelCallAttempt,
+  attempts: ReadonlyMap<string, ModelCallAttempt>,
+): SemanticPrefixContinuity {
+  const link = attempt.requestPrefixPredecessor;
+  let predecessor: AttemptSemanticPrefixPredecessor;
+  if (!link || link.kind === 'unavailable') predecessor = { kind: 'unavailable' };
+  else if (link.kind === 'none') predecessor = { kind: 'none' };
+  else {
+    const resolved = attempts.get(link.attemptId);
+    predecessor = resolved ? { kind: 'attempt', attempt: resolved } : { kind: 'unavailable' };
+  }
+  return deriveAttemptSemanticPrefixContinuity(attempt, predecessor);
 }
 
 function latestCheckpointBefore(

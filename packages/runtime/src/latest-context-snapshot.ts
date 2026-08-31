@@ -29,6 +29,7 @@ import type {
   ContextDiagnosticsComposition,
 } from './context-diagnostics.js';
 import { foldPromptComposition, type SizedRequestSegment } from './prompt-composition.js';
+import type { SemanticPrefixContinuity } from './semantic-prefix-continuity.js';
 
 /**
  * One request's context, frozen by the transaction that committed it (#2323).
@@ -67,6 +68,8 @@ export interface LatestContextSnapshot {
   composition?: ContextDiagnosticsComposition;
   /** The boundary that applied when this request was built, if any. */
   compaction?: ContextDiagnosticsCompaction;
+  /** Runtime-owned verdict; consumers must not recompute it from observations. */
+  requestPrefix?: SemanticPrefixContinuity;
 }
 
 /**
@@ -100,6 +103,16 @@ export function latestContextProjectionInput(
     attemptId: attempt.attemptId,
     orderedAt: attempt.completedAt,
     snapshot: snapshot as unknown as Record<string, unknown>,
+  };
+}
+
+export function withLatestContextRequestPrefix(
+  input: LatestContextProjectionInput,
+  requestPrefix: SemanticPrefixContinuity,
+): LatestContextProjectionInput {
+  return {
+    ...input,
+    snapshot: { ...input.snapshot, requestPrefix },
   };
 }
 

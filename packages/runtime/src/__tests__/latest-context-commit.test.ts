@@ -102,12 +102,52 @@ test('a real send seals its observation into SQLite and reconstructs it after re
       llmConnectionSlug: 'mock-main',
       permissionMode: 'bypass',
     });
-    for await (const _event of manager.sendMessage(session.id, {
-      turnId: 'turn-1',
-      text: 'what is my context made of?',
-    })) {
-      // Drain the turn so its run reaches the durable ledger.
-    }
+    const sendAdmittedTurn = async (
+      turnId: string,
+      runId: string,
+      userMessageId: string,
+      text: string,
+      previousRootTurnId: string | null,
+    ) => {
+      for await (const _event of manager.sendMessage(
+        session.id,
+        { turnId, text },
+        {
+          runId,
+          userMessageId,
+          admitTurn: async () => {
+            const result = await runStore.admitRootTurn({
+              sessionId: session.id,
+              turnId,
+              proposedRunId: runId,
+              proposedUserMessageId: userMessageId,
+              execution: { kind: 'external_message' },
+              previousRootTurnId,
+              normalizedInput: { text },
+              sourceMessages: [],
+              admittedAt: now(),
+            });
+            return result.kind === 'conflict' ? 'cancelled' : 'admitted';
+          },
+        },
+      )) {
+        // Drain the causal turn so its run reaches the durable ledger.
+      }
+    };
+    await sendAdmittedTurn(
+      'turn-1',
+      'run-1',
+      'message-1',
+      'what is my context made of?',
+      null,
+    );
+    await sendAdmittedTurn(
+      'turn-2',
+      'run-2',
+      'message-2',
+      'and did the existing request prefix stay intact?',
+      'turn-1',
+    );
 
     let scanned = 0;
     const diagnostics = await readLatestContextDiagnostics(
@@ -133,6 +173,25 @@ test('a real send seals its observation into SQLite and reconstructs it after re
       diagnostics.composition?.segments.some((segment) => segment.kind === 'messages'),
       'and the request describes what it was made of',
     );
+    const recordedAttempts = (
+      await Promise.all(
+        (await runStore.listSessionRuns(session.id)).map((run) =>
+          runStore.readEvents(session.id, run.runId),
+        ),
+      )
+    )
+      .flat()
+      .filter((event) => event.type === 'model_call_attempt_recorded')
+      .map((event) => event.data);
+    assert.deepEqual(
+      recordedAttempts.map((attempt) => attempt?.requestPrefixPredecessor),
+      [{ kind: 'none' }, { kind: 'attempt', attemptId: recordedAttempts[0]?.attemptId }],
+    );
+    assert.deepEqual(diagnostics.requestPrefix, {
+      status: 'preserved',
+      previousSegmentCount: 1,
+      preservedSegmentCount: 1,
+    });
     assert.equal(scanned, 0, 'the row was committed by the send, not rebuilt by the read');
 
     await manager.stopSession(session.id, { source: 'stop_button' });

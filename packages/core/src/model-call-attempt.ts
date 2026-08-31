@@ -127,6 +127,18 @@ export interface PreparedRequestObservation {
   segments: PreparedRequestObservationSegment[];
 }
 
+/**
+ * Durable causal predecessor selected for semantic request-prefix comparison.
+ *
+ * The selection is stored on the canonical physical attempt so projections do
+ * not have to reconstruct causality from append order or timestamps. Absence
+ * is reserved for historical records written before this contract existed.
+ */
+export type RequestPrefixPredecessor =
+  | { kind: 'none' }
+  | { kind: 'unavailable' }
+  | { kind: 'attempt'; attemptId: string };
+
 export interface ModelCallAttempt {
   schemaVersion: typeof MODEL_CALL_ATTEMPT_SCHEMA_VERSION;
 
@@ -168,6 +180,8 @@ export interface ModelCallAttempt {
   captureArtifactId?: string;
   /** Semantic request actually prepared for this dispatched physical attempt. */
   requestObservation?: PreparedRequestObservation;
+  /** Explicit predecessor authority for main-lane semantic prefix continuity. */
+  requestPrefixPredecessor?: RequestPrefixPredecessor;
 
   startedAt: number;
   completedAt: number;
@@ -226,6 +240,7 @@ const MODEL_CALL_ATTEMPT_SHAPE = defineObjectShape<ModelCallAttempt>()(
     'contextWindow',
     'captureArtifactId',
     'requestObservation',
+    'requestPrefixPredecessor',
     'timeToFirstTokenMs',
     'finishReason',
     'errorClass',
@@ -369,6 +384,18 @@ function hasOrderedPreparedRequestSegments(
   return true;
 }
 
+function isRequestPrefixPredecessor(value: unknown): value is RequestPrefixPredecessor {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'none' || value.kind === 'unavailable') {
+    return Object.keys(value).length === 1;
+  }
+  return (
+    value.kind === 'attempt' &&
+    Object.keys(value).length === 2 &&
+    isNonEmptyString(value.attemptId)
+  );
+}
+
 const PRICING_RATES_SHAPE = defineObjectShape<PricingConfig>()(
   ['modelKey', 'inputUsdPer1M', 'outputUsdPer1M'],
   ['cacheReadUsdPer1M', 'cacheWriteUsdPer1M'],
@@ -422,6 +449,8 @@ export function decodeModelCallAttempt(value: unknown): ModelCallAttempt {
     isOptionalString(value.captureArtifactId) &&
     (value.requestObservation === undefined ||
       isPreparedRequestObservation(value.requestObservation)) &&
+    (value.requestPrefixPredecessor === undefined ||
+      isRequestPrefixPredecessor(value.requestPrefixPredecessor)) &&
     isFiniteNumber(value.startedAt) &&
     isFiniteNumber(value.completedAt) &&
     isNonNegativeNumber(value.latencyMs) &&
@@ -448,6 +477,9 @@ export function decodeModelCallAttempt(value: unknown): ModelCallAttempt {
   }
   if (value.historyCompactRoute !== undefined && value.callKind !== 'history_compact') {
     throw new Error('ModelCallAttempt non-compaction call carries historyCompactRoute');
+  }
+  if (value.requestPrefixPredecessor !== undefined && value.callKind !== 'main') {
+    throw new Error('ModelCallAttempt non-main call carries requestPrefixPredecessor');
   }
   // `costBasis` and `costUsd` travel together in both directions. A price we
   // could not resolve must never be published as an amount, and a priced record

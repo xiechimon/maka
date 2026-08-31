@@ -309,6 +309,50 @@ test('cold rebuild takes composition from the canonical attempt observation', as
   assert.deepEqual(diagnostics.composition?.tools, [{ name: 'CanonicalTool', bytes: 800 }]);
 });
 
+test('cold rebuild derives request-prefix continuity from the persisted attempt link', async () => {
+  const observed = requestObservation([
+    {
+      kind: 'message',
+      index: 0,
+      cacheable: true,
+      comparison: 'exact',
+      digest: `sha256:${'a'.repeat(64)}`,
+      bytes: 12,
+      role: 'user',
+    },
+  ]);
+  const store = runStore([
+    {
+      header: runHeader('run-1', 1),
+      events: [
+        meteringEvent('run-1', 'attempt-1', 10, 'model', 40, 200, {
+          requestObservation: observed,
+          requestPrefixPredecessor: { kind: 'none' },
+        }),
+      ],
+    },
+    {
+      header: runHeader('run-2', 2),
+      events: [
+        meteringEvent('run-2', 'attempt-2', 20, 'model', 50, 200, {
+          requestObservation: observed,
+          requestPrefixPredecessor: { kind: 'attempt', attemptId: 'attempt-1' },
+        }),
+      ],
+    },
+  ]);
+
+  const diagnostics = await readLatestContextDiagnostics(store, 'session-1');
+
+  assert.equal(diagnostics.status, 'available');
+  if (diagnostics.status !== 'available') return;
+  assert.deepEqual(diagnostics.requestPrefix, {
+    status: 'preserved',
+    previousSegmentCount: 1,
+    preservedSegmentCount: 1,
+  });
+});
+
 test('a legacy request whose capture is missing reports no composition, not an older one', async () => {
   const store = runStore([
     {

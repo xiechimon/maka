@@ -114,6 +114,19 @@ describe('ModelCallAttempt codec', () => {
     );
   });
 
+  test('accepts one explicit semantic-prefix predecessor on a main attempt', () => {
+    const decoded = decodeModelCallAttempt(
+      attempt({
+        requestPrefixPredecessor: { kind: 'attempt', attemptId: 'attempt-0' },
+      }),
+    );
+
+    assert.deepEqual(decoded.requestPrefixPredecessor, {
+      kind: 'attempt',
+      attemptId: 'attempt-0',
+    });
+  });
+
   test('accepts bounded provider failure diagnostics on history compaction calls', () => {
     const decoded = decodeModelCallAttempt(
       attempt({
