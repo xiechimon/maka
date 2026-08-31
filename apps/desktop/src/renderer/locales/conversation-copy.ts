@@ -259,6 +259,14 @@ export interface DesktopConversationCopy {
       };
       /** The three figures a reader opens this tab for, as headline stats. */
       cacheHit: string;
+      requestPrefix: {
+        noPredecessor: string;
+        unavailable: string;
+        preserved: (preserved: number, previous: number) => string;
+        diverged: (preserved: number, previous: number, segment: string) => string;
+        unknown: (preserved: number, previous: number) => string;
+        segment: (kind: string, index: number, label?: string) => string;
+      };
       /** Heading over the causal record. */
       timelineTab: string;
       /**
@@ -592,6 +600,24 @@ const COPY = {
           free: '剩余',
         },
         cacheHit: '缓存命中率',
+        requestPrefix: {
+          noPredecessor: '请求前缀 · 没有前驱',
+          unavailable: '请求前缀 · 不可用',
+          preserved: (preserved, previous) => `请求前缀 ${preserved}/${previous} · 已保持`,
+          diverged: (preserved, previous, segment) =>
+            `请求前缀 ${preserved}/${previous} · 从${segment}开始分歧`,
+          unknown: (preserved, previous) => `请求前缀 ${preserved}/${previous} · 未知`,
+          segment: (kind, index, label) =>
+            label ??
+            `${
+              {
+                message: '消息',
+                system_prompt: '系统提示',
+                tool_schema: '工具定义',
+                provider_options: 'Provider 参数',
+              }[kind] ?? kind
+            } ${index + 1}`,
+        },
         timelineTab: '时间轴',
         composition: {
           title: '构成估算',
@@ -826,6 +852,26 @@ const COPY = {
           free: 'Remaining',
         },
         cacheHit: 'Cache hit rate',
+        requestPrefix: {
+          noPredecessor: 'Request prefix · no predecessor',
+          unavailable: 'Request prefix · unavailable',
+          preserved: (preserved, previous) =>
+            `Request prefix ${preserved}/${previous} · preserved`,
+          diverged: (preserved, previous, segment) =>
+            `Request prefix ${preserved}/${previous} · diverged at ${segment}`,
+          unknown: (preserved, previous) =>
+            `Request prefix ${preserved}/${previous} · unknown`,
+          segment: (kind, index, label) =>
+            label ??
+            `${
+              {
+                message: 'message',
+                system_prompt: 'system prompt',
+                tool_schema: 'tool schema',
+                provider_options: 'provider options',
+              }[kind] ?? kind
+            } ${index + 1}`,
+        },
         timelineTab: 'Timeline',
         composition: {
           title: 'Estimated composition',

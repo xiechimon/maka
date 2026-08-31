@@ -21,7 +21,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { InspectorCompositionSection } from '../../renderer/features/workbar/testing.js';
+import {
+  InspectorCompositionSection,
+  InspectorRequestPrefixTag,
+} from '../../renderer/features/workbar/testing.js';
 import { getDesktopConversationCopy } from '../../renderer/locales/conversation-copy.js';
 
 test('maps each request-composition category to the same colour in the chart and legend', () => {
@@ -59,4 +62,21 @@ test('maps each request-composition category to the same colour in the chart and
       new RegExp(`class="maka-inspector-composition-swatch"[^>]*data-segment="${kind}"`),
     );
   }
+});
+
+test('renders the Host request-prefix verdict as one compact Inspector badge', () => {
+  const markup = renderToStaticMarkup(
+    createElement(InspectorRequestPrefixTag, {
+      copy: getDesktopConversationCopy('en').inspector,
+      requestPrefix: {
+        status: 'diverged',
+        previousSegmentCount: 8,
+        preservedSegmentCount: 3,
+        firstDivergentSegment: { kind: 'message', index: 2, role: 'user' },
+      },
+    }),
+  );
+
+  assert.match(markup, /data-maka-contract="session-inspector-request-prefix"/);
+  assert.match(markup, /Request prefix 3\/8 · diverged at message 3/);
 });

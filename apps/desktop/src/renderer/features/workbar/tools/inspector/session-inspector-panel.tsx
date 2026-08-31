@@ -19,6 +19,7 @@
 
 import { type ReactNode, useMemo } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -148,7 +149,7 @@ export function SessionInspectorPanel(props: { sessionId: string; active: boolea
             {copy.summaryUnavailable}
           </Text>
         )}
-        {(snapshot.summary || overview.context || overview.composition) && (
+        {(snapshot.summary || overview.context || overview.composition || overview.requestPrefix) && (
           <InspectorOverview
             copy={copy}
             locale={locale}
@@ -272,6 +273,10 @@ function InspectorOverview(props: {
 
   return (
     <VStack gap={6} data-maka-contract="session-inspector-overview">
+      {overview.requestPrefix && (
+        <InspectorRequestPrefixTag copy={copy} requestPrefix={overview.requestPrefix} />
+      )}
+
       {props.showTotals && (
         <VStack gap={2} data-maka-contract="session-inspector-stats">
           <InspectorOverviewStat
@@ -307,6 +312,50 @@ function InspectorOverview(props: {
         />
       )}
     </VStack>
+  );
+}
+
+export function InspectorRequestPrefixTag(props: {
+  copy: InspectorCopy;
+  requestPrefix: NonNullable<ReturnType<typeof deriveInspectorOverviewModel>['requestPrefix']>;
+}) {
+  const { requestPrefix, copy } = props;
+  const label = (() => {
+    switch (requestPrefix.status) {
+      case 'no_predecessor':
+        return copy.overview.requestPrefix.noPredecessor;
+      case 'unavailable':
+        return copy.overview.requestPrefix.unavailable;
+      case 'preserved':
+        return copy.overview.requestPrefix.preserved(
+          requestPrefix.preservedSegmentCount,
+          requestPrefix.previousSegmentCount,
+        );
+      case 'unknown':
+        return copy.overview.requestPrefix.unknown(
+          requestPrefix.preservedSegmentCount,
+          requestPrefix.previousSegmentCount,
+        );
+      case 'diverged': {
+        const segment = requestPrefix.firstDivergentSegment;
+        return copy.overview.requestPrefix.diverged(
+          requestPrefix.preservedSegmentCount,
+          requestPrefix.previousSegmentCount,
+          copy.overview.requestPrefix.segment(segment.kind, segment.index, segment.label),
+        );
+      }
+    }
+  })();
+  const variant =
+    requestPrefix.status === 'preserved'
+      ? 'success'
+      : requestPrefix.status === 'diverged'
+        ? 'warning'
+        : 'neutral';
+  return (
+    <div data-maka-contract="session-inspector-request-prefix">
+      <Badge variant={variant} label={label} />
+    </div>
   );
 }
 

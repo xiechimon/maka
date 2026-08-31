@@ -71,6 +71,12 @@ test('context operations preserve bounded exact wire values', () => {
           turnCount: 2,
           estimatedTokens: 12,
         },
+        requestPrefix: {
+          status: 'diverged',
+          previousSegmentCount: 8,
+          preservedSegmentCount: 3,
+          firstDivergentSegment: { kind: 'message', index: 2, role: 'user' },
+        },
       },
     }),
     {
@@ -95,6 +101,12 @@ test('context operations preserve bounded exact wire values', () => {
           eventCount: 4,
           turnCount: 2,
           estimatedTokens: 12,
+        },
+        requestPrefix: {
+          status: 'diverged',
+          previousSegmentCount: 8,
+          preservedSegmentCount: 3,
+          firstDivergentSegment: { kind: 'message', index: 2, role: 'user' },
         },
       },
     },
@@ -189,6 +201,27 @@ test('context operations reject open shapes and invalid diagnostics', () => {
           modelId: 'openrouter/free',
           completedAt: 10,
           contextWindow: 0,
+        },
+      }),
+    isProtocolError,
+  );
+  assert.throws(
+    () =>
+      decodeHostFrame({
+        requestId: 'request-query-prefix',
+        operation: 'context.diagnostics.query',
+        ok: true,
+        result: {
+          status: 'available',
+          providerId: 'openrouter',
+          modelId: 'openrouter/free',
+          completedAt: 10,
+          requestPrefix: {
+            status: 'preserved',
+            previousSegmentCount: 4,
+            preservedSegmentCount: 4,
+            firstDivergentSegment: { kind: 'message', index: 0 },
+          },
         },
       }),
     isProtocolError,

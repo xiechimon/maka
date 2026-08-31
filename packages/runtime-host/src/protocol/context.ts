@@ -71,6 +71,26 @@ export interface ContextDiagnosticsComposition {
   readonly unlabelledToolBytes?: number;
 }
 
+export interface ContextDiagnosticsRequestPrefixSegment {
+  readonly kind: 'tool_schema' | 'system_prompt' | 'message' | 'provider_options';
+  readonly index: number;
+  readonly role?: string;
+  readonly label?: string;
+}
+
+export type ContextDiagnosticsRequestPrefix =
+  | {
+      readonly status: 'no_predecessor' | 'preserved' | 'unknown' | 'unavailable';
+      readonly previousSegmentCount: number;
+      readonly preservedSegmentCount: number;
+    }
+  | {
+      readonly status: 'diverged';
+      readonly previousSegmentCount: number;
+      readonly preservedSegmentCount: number;
+      readonly firstDivergentSegment: ContextDiagnosticsRequestPrefixSegment;
+    };
+
 export type ContextDiagnosticsResult =
   | {
       readonly status: 'unavailable';
@@ -98,6 +118,8 @@ export type ContextDiagnosticsResult =
         readonly turnCount: number;
         readonly estimatedTokens: number;
       };
+      /** Runtime-owned semantic verdict; distinct from provider cache usage. */
+      readonly requestPrefix?: ContextDiagnosticsRequestPrefix;
     };
 
 const QUERY_ERRORS = [
@@ -174,6 +196,7 @@ function decodeContextDiagnosticsResult(value: unknown): ContextDiagnosticsResul
       'contextWindow',
       'composition',
       'compaction',
+      'requestPrefix',
     ],
   );
   if (record.status === 'unavailable') {
@@ -196,7 +219,14 @@ function decodeContextDiagnosticsResult(value: unknown): ContextDiagnosticsResul
     record,
     'Available context diagnostics',
     ['status', 'providerId', 'modelId', 'completedAt'],
-    ['inputTokens', 'cacheReadInputTokens', 'contextWindow', 'composition', 'compaction'],
+    [
+      'inputTokens',
+      'cacheReadInputTokens',
+      'contextWindow',
+      'composition',
+      'compaction',
+      'requestPrefix',
+    ],
   );
   return {
     status: 'available',
@@ -223,6 +253,9 @@ function decodeContextDiagnosticsResult(value: unknown): ContextDiagnosticsResul
     ...(available.compaction === undefined
       ? {}
       : { compaction: decodeContextDiagnosticsCompaction(available.compaction) }),
+    ...(available.requestPrefix === undefined
+      ? {}
+      : { requestPrefix: decodeContextDiagnosticsRequestPrefix(available.requestPrefix) }),
   };
 }
 
@@ -320,6 +353,88 @@ function decodeContextDiagnosticsCompaction(
     turnCount: requireCount(compaction.turnCount, 'turnCount'),
     estimatedTokens: requireCount(compaction.estimatedTokens, 'estimatedTokens'),
   };
+}
+
+function decodeContextDiagnosticsRequestPrefix(value: unknown): ContextDiagnosticsRequestPrefix {
+  const prefix = requireShapedRecord(
+    value,
+    'Context diagnostics request prefix',
+    ['status', 'previousSegmentCount', 'preservedSegmentCount'],
+    ['firstDivergentSegment'],
+  );
+  const previousSegmentCount = requireCount(prefix.previousSegmentCount, 'previousSegmentCount');
+  const preservedSegmentCount = requireCount(prefix.preservedSegmentCount, 'preservedSegmentCount');
+  if (preservedSegmentCount > previousSegmentCount) {
+    throw invalidProtocolFrame('Invalid context diagnostics request prefix counts');
+  }
+  if (prefix.status === 'diverged') {
+    if (prefix.firstDivergentSegment === undefined) {
+      throw invalidProtocolFrame('Missing first divergent request segment');
+    }
+    return {
+      status: 'diverged',
+      previousSegmentCount,
+      preservedSegmentCount,
+      firstDivergentSegment: decodeContextDiagnosticsRequestPrefixSegment(
+        prefix.firstDivergentSegment,
+      ),
+    };
+  }
+  if (
+    prefix.status !== 'no_predecessor' &&
+    prefix.status !== 'preserved' &&
+    prefix.status !== 'unknown' &&
+    prefix.status !== 'unavailable'
+  ) {
+    throw invalidProtocolFrame('Invalid context diagnostics request prefix status');
+  }
+  if (prefix.firstDivergentSegment !== undefined) {
+    throw invalidProtocolFrame('Unexpected first divergent request segment');
+  }
+  if (
+    ((prefix.status === 'no_predecessor' || prefix.status === 'unavailable') &&
+      (previousSegmentCount !== 0 || preservedSegmentCount !== 0)) ||
+    (prefix.status === 'preserved' && preservedSegmentCount !== previousSegmentCount)
+  ) {
+    throw invalidProtocolFrame('Invalid context diagnostics request prefix counts');
+  }
+  return { status: prefix.status, previousSegmentCount, preservedSegmentCount };
+}
+
+function decodeContextDiagnosticsRequestPrefixSegment(
+  value: unknown,
+): ContextDiagnosticsRequestPrefixSegment {
+  const segment = requireShapedRecord(
+    value,
+    'Context diagnostics request prefix segment',
+    ['kind', 'index'],
+    ['role', 'label'],
+  );
+  if (
+    segment.kind !== 'tool_schema' &&
+    segment.kind !== 'system_prompt' &&
+    segment.kind !== 'message' &&
+    segment.kind !== 'provider_options'
+  ) {
+    throw invalidProtocolFrame('Invalid context diagnostics request prefix segment kind');
+  }
+  return {
+    kind: segment.kind,
+    index: requireCount(segment.index, 'requestPrefixSegmentIndex'),
+    ...(segment.role === undefined
+      ? {}
+      : { role: requireBoundedText(segment.role, 'requestPrefixSegmentRole') }),
+    ...(segment.label === undefined
+      ? {}
+      : { label: requireBoundedText(segment.label, 'requestPrefixSegmentLabel') }),
+  };
+}
+
+function requireBoundedText(value: unknown, name: string): string {
+  if (typeof value !== 'string' || value.length > 256) {
+    throw invalidProtocolFrame(`Invalid ${name}`);
+  }
+  return value;
 }
 
 function requirePositiveCount(value: unknown, name: string): number {

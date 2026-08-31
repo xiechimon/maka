@@ -138,6 +138,58 @@ test('does not estimate a cache-hit ratio from partial usage', () => {
 
   assert.equal(overview.cacheHitRate, undefined);
 });
+
+test('passes through the Host request-prefix verdict independently of cache usage', () => {
+  const requestPrefix = {
+    status: 'diverged' as const,
+    previousSegmentCount: 8,
+    preservedSegmentCount: 3,
+    firstDivergentSegment: { kind: 'message' as const, index: 2, role: 'user' },
+  };
+
+  const overview = deriveInspectorOverviewModel(
+    {
+      status: 'available',
+      providerId: 'anthropic',
+      modelId: 'claude',
+      completedAt: 10,
+      requestPrefix,
+    },
+    {
+      range: { from: 0, to: 10 },
+      totalRequests: 1,
+      totalCostUsd: 0,
+      totalTokens: {
+        input: 10,
+        output: 1,
+        cacheMiss: 5,
+        cacheRead: 5,
+        cacheWrite: 2,
+        reasoning: 0,
+        total: 11,
+      },
+      cacheHitRequests: 1,
+      cacheCreateRequests: 1,
+      errorRequests: 0,
+      provenance: {
+        coverage: {
+          attempts: 1,
+          pricedAttempts: 1,
+          unpricedAttempts: 0,
+          usageReportedAttempts: 1,
+          usagePartialAttempts: 0,
+          usageMissingAttempts: 0,
+        },
+        legacyRecords: 0,
+        unreadableRecords: 0,
+        pendingRepairs: 0,
+      },
+    },
+  );
+
+  assert.deepEqual(overview.requestPrefix, requestPrefix);
+  assert.equal(overview.cacheHitRate, 0.5);
+});
 test('derives per-turn cost only from priced model-call step totals', () => {
   const cases: readonly {
     name: string;

@@ -18,6 +18,7 @@
  */
 
 import type {
+  ContextDiagnosticsRequestPrefix,
   ContextDiagnosticsResult,
   ContextDiagnosticsSegment,
 } from '@maka/runtime-host/protocol';
@@ -140,6 +141,8 @@ export interface InspectorOverviewModel {
    * the run ledger; three statements of the same tokens is two too many.
    */
   cacheHitRate?: number;
+  /** Runtime/Host conclusion, passed through without local comparison. */
+  requestPrefix?: ContextDiagnosticsRequestPrefix;
 }
 
 export function estimatedSessionCost(
@@ -182,10 +185,13 @@ export function deriveInspectorOverviewModel(
   const composition = compositionState(diagnostics);
   const context = contextBudget(diagnostics);
   const cacheHitRate = usageCacheHitRate(usage);
+  const requestPrefix =
+    diagnostics?.status === 'available' ? diagnostics.requestPrefix : undefined;
   return {
     ...(context ? { context } : {}),
     ...(composition ? { composition } : {}),
     ...(cacheHitRate !== undefined ? { cacheHitRate } : {}),
+    ...(requestPrefix ? { requestPrefix } : {}),
   };
 }
 
