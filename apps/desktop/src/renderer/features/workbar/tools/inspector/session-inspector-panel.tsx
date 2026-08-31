@@ -298,14 +298,18 @@ function InspectorOverview(props: {
           )}
           {overview.providerCacheUsage && (
             <>
-              <InspectorOverviewStat
-                label={copy.overview.cacheRead}
-                value={formatCompactNumber(overview.providerCacheUsage.read)}
-              />
-              <InspectorOverviewStat
-                label={copy.overview.cacheWrite}
-                value={formatCompactNumber(overview.providerCacheUsage.write)}
-              />
+              {overview.providerCacheUsage.read !== undefined && (
+                <InspectorOverviewStat
+                  label={copy.overview.cacheRead}
+                  value={formatCompactNumber(overview.providerCacheUsage.read)}
+                />
+              )}
+              {overview.providerCacheUsage.write !== undefined && (
+                <InspectorOverviewStat
+                  label={copy.overview.cacheWrite}
+                  value={formatCompactNumber(overview.providerCacheUsage.write)}
+                />
+              )}
             </>
           )}
           <Text type="supporting" color="secondary">

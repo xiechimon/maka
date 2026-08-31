@@ -140,6 +140,41 @@ test('does not estimate a cache-hit ratio from partial usage', () => {
   assert.equal(overview.providerCacheUsage, undefined);
 });
 
+test('does not present absent provider cache fields as reported zeroes', () => {
+  const overview = deriveInspectorOverviewModel(undefined, {
+    range: { from: 0, to: 1 },
+    totalRequests: 1,
+    totalCostUsd: 0,
+    totalTokens: {
+      input: 10,
+      output: 1,
+      cacheMiss: 10,
+      cacheRead: 0,
+      cacheWrite: 0,
+      reasoning: 0,
+      total: 11,
+    },
+    cacheHitRequests: 0,
+    cacheCreateRequests: 0,
+    errorRequests: 0,
+    provenance: {
+      coverage: {
+        attempts: 1,
+        pricedAttempts: 1,
+        unpricedAttempts: 0,
+        usageReportedAttempts: 1,
+        usagePartialAttempts: 0,
+        usageMissingAttempts: 0,
+      },
+      legacyRecords: 0,
+      unreadableRecords: 0,
+      pendingRepairs: 0,
+    },
+  });
+
+  assert.equal(overview.providerCacheUsage, undefined);
+});
+
 test('passes through the Host request-prefix verdict independently of cache usage', () => {
   const requestPrefix = {
     status: 'diverged' as const,

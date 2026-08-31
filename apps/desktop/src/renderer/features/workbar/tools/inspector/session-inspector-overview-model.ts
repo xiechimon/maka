@@ -140,8 +140,8 @@ export interface InspectorOverviewModel {
    * infer the semantic request-prefix verdict.
    */
   cacheHitRate?: number;
-  /** Provider-reported cache token usage; never inferred from semantic continuity. */
-  providerCacheUsage?: { readonly read: number; readonly write: number };
+  /** Positive provider cache token usage; never inferred from semantic continuity. */
+  providerCacheUsage?: { readonly read?: number; readonly write?: number };
   /** Runtime/Host conclusion, passed through without local comparison. */
   requestPrefix?: ContextDiagnosticsRequestPrefix;
 }
@@ -222,7 +222,13 @@ function completeProviderCacheUsage(
   ) {
     return undefined;
   }
-  return { read: usage.totalTokens.cacheRead, write: usage.totalTokens.cacheWrite };
+  const read = usage.totalTokens.cacheRead > 0 ? usage.totalTokens.cacheRead : undefined;
+  const write = usage.totalTokens.cacheWrite > 0 ? usage.totalTokens.cacheWrite : undefined;
+  if (read === undefined && write === undefined) return undefined;
+  return {
+    ...(read !== undefined ? { read } : {}),
+    ...(write !== undefined ? { write } : {}),
+  };
 }
 
 function usageCacheHitRate(usage: SessionUsageSummary | undefined): number | undefined {
