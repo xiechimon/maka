@@ -1530,12 +1530,45 @@ test('conversation copy rewrites the nested identity of a model call attempt', a
         providerId: 'provider',
         modelId: 'model',
         captureArtifactId: 'artifact-source',
+        requestPrefixPredecessor: { kind: 'none' },
         startedAt: 1,
         completedAt: 2,
         latencyMs: 1,
         status: 'completed',
         usageBasis: 'reported',
         inputTokens: 10,
+        outputTokens: 5,
+        costBasis: 'priced',
+        costUsd: 0.01,
+      },
+    });
+    await runStore.appendEvent('session-source', 'run-source', {
+      type: 'model_call_attempt_recorded',
+      id: 'attempt-source-2',
+      runId: 'run-source',
+      sessionId: 'session-source',
+      turnId: 'turn-1',
+      ts: 3,
+      data: {
+        schemaVersion: 1,
+        logicalCallId: 'logical-source-2',
+        attemptId: 'attempt-source-2',
+        traceId: 'trace-source-2',
+        sessionId: 'session-source',
+        runId: 'run-source',
+        turnId: 'turn-1',
+        step: 1,
+        attempt: 0,
+        callKind: 'main',
+        providerId: 'provider',
+        modelId: 'model',
+        requestPrefixPredecessor: { kind: 'attempt', attemptId: 'attempt-source' },
+        startedAt: 2,
+        completedAt: 3,
+        latencyMs: 1,
+        status: 'completed',
+        usageBasis: 'reported',
+        inputTokens: 12,
         outputTokens: 5,
         costBasis: 'priced',
         costUsd: 0.01,
@@ -1563,8 +1596,13 @@ test('conversation copy rewrites the nested identity of a model call attempt', a
     const [targetRun] = await runStore.listSessionRuns('session-target');
     assert.ok(targetRun);
     const targetEvents = await runStore.readEvents('session-target', targetRun.runId);
-    const attempt = targetEvents.find((event) => event.type === 'model_call_attempt_recorded');
+    const copiedAttempts = targetEvents.filter(
+      (event) => event.type === 'model_call_attempt_recorded',
+    );
+    const attempt = copiedAttempts.find((event) => event.data?.step === 0);
+    const successor = copiedAttempts.find((event) => event.data?.step === 1);
     assert.ok(attempt);
+    assert.ok(successor);
     // The envelope moved to the target session/run.
     assert.equal(attempt.sessionId, 'session-target');
     assert.equal(attempt.runId, targetRun.runId);
@@ -1585,6 +1623,10 @@ test('conversation copy rewrites the nested identity of a model call attempt', a
     assert.equal(decoded.sessionId, attempt.sessionId);
     assert.equal(decoded.runId, attempt.runId);
     assert.equal(decoded.attemptId, attempt.id);
+    assert.deepEqual(decodeModelCallAttempt(successor.data).requestPrefixPredecessor, {
+      kind: 'attempt',
+      attemptId: attempt.id,
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

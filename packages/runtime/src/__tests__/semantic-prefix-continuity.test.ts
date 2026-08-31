@@ -263,6 +263,52 @@ test('selects the predecessor from the durable previous-root-turn authority', as
   if (resolved.kind === 'attempt') assert.equal(resolved.attempt.attemptId, 'previous');
 });
 
+test('a retry selects only the previous physical attempt of its logical call', async () => {
+  const previous = modelAttempt({ attemptId: 'attempt-0', attempt: 0 });
+  const unrelated = modelAttempt({
+    logicalCallId: 'other-call',
+    attemptId: 'other-attempt',
+    attempt: 0,
+  });
+  const current = modelAttempt({ attemptId: 'attempt-1', attempt: 1 });
+
+  const resolved = await resolveRequestPrefixPredecessor({
+    current,
+    lineage: {},
+    store: {
+      listSessionRuns: async () => [],
+      readEvents: async () => [attemptEvent(unrelated), attemptEvent(previous)],
+    },
+  });
+
+  assert.equal(resolved.kind, 'attempt');
+  if (resolved.kind === 'attempt') assert.equal(resolved.attempt.attemptId, 'attempt-0');
+});
+
+test('an overlapping turn never skips its unavailable durable predecessor', async () => {
+  const older = modelAttempt({ attemptId: 'older', runId: 'run-1', turnId: 'turn-1' });
+  const current = modelAttempt({ attemptId: 'current', runId: 'run-3', turnId: 'turn-3' });
+
+  const resolved = await resolveRequestPrefixPredecessor({
+    current,
+    lineage: {},
+    store: {
+      readRootTurnAdmission: async () => ({
+        runId: 'run-3',
+        previousRootTurnId: 'turn-2',
+      }),
+      listSessionRuns: async () => [
+        { runId: 'run-1', turnId: 'turn-1' },
+        { runId: 'run-2', turnId: 'turn-2' },
+      ],
+      readEvents: async (_sessionId, runId) =>
+        runId === 'run-1' ? [attemptEvent(older)] : [],
+    },
+  });
+
+  assert.deepEqual(resolved, { kind: 'unavailable' });
+});
+
 function observation(segments: PreparedRequestObservationSegment[]): PreparedRequestObservation {
   return {
     schemaVersion: 1,

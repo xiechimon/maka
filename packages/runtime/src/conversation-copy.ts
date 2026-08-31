@@ -679,6 +679,7 @@ function cloneAgentRunEvent(
       event,
       { sessionId: ids.sessionId, runId: ids.runId, attemptId: ids.eventId },
       references,
+      operationalEventIds,
       providerTraceIds,
       logicalCallIds,
     );
@@ -809,6 +810,7 @@ function rewriteModelCallAttempt(
     readonly attemptId: string;
   },
   references: ConversationCopyReferenceMap,
+  operationalEventIds: ReadonlyMap<string, string>,
   providerTraceIds: ReadonlyMap<string, string>,
   logicalCallIds: ReadonlyMap<string, string>,
 ): Record<string, unknown> {
@@ -838,6 +840,18 @@ function rewriteModelCallAttempt(
     attemptId: ids.attemptId,
     logicalCallId: requiredMappedId(logicalCallIds, attempt.logicalCallId, 'logical model call'),
     traceId: requiredMappedId(providerTraceIds, attempt.traceId, 'provider trace'),
+    ...(attempt.requestPrefixPredecessor?.kind === 'attempt'
+      ? {
+          requestPrefixPredecessor: {
+            kind: 'attempt',
+            attemptId: requiredMappedId(
+              operationalEventIds,
+              attempt.requestPrefixPredecessor.attemptId,
+              'request-prefix predecessor',
+            ),
+          },
+        }
+      : {}),
     ...(attempt.captureArtifactId !== undefined
       ? { captureArtifactId: rewriteOwnedArtifactId(attempt.captureArtifactId, references) }
       : {}),
