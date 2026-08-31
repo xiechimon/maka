@@ -72,8 +72,16 @@ export function SessionInspectorPanel(props: { sessionId: string; active: boolea
   });
   const model = useMemo(() => deriveInspectorPanelModel(snapshot.trace), [snapshot.trace]);
   const overview = useMemo(
-    () => deriveInspectorOverviewModel(snapshot.context, snapshot.summary),
-    [snapshot.context, snapshot.summary],
+    () =>
+      deriveInspectorOverviewModel(snapshot.context, snapshot.summary, {
+        contextCurrent: !snapshot.contextLoading && !snapshot.contextError,
+      }),
+    [
+      snapshot.context,
+      snapshot.contextError,
+      snapshot.contextLoading,
+      snapshot.summary,
+    ],
   );
 
   async function copyPricingKey(key: string) {
@@ -92,7 +100,9 @@ export function SessionInspectorPanel(props: { sessionId: string; active: boolea
       className="maka-inspector-panel"
       data-maka-contract="session-inspector"
       aria-label={copy.ariaLabel}
-      aria-busy={snapshot.loading || snapshot.summaryLoading || undefined}
+      aria-busy={
+        snapshot.loading || snapshot.summaryLoading || snapshot.contextLoading || undefined
+      }
     >
       {/* 24px between blocks against 8px inside one: proximity is the only
           grouping tool a panel without boxes has, and it used to spend the

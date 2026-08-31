@@ -26,6 +26,7 @@ import {
 } from '@maka/core/session-trace';
 import type { SessionEvent } from '@maka/core/events';
 import type { Result } from '@maka/core/result';
+import type { ContextDiagnosticsResult } from '@maka/runtime-host/protocol';
 import { cleanupFakeDom, installReactRenderer } from './fake-dom.js';
 import {
   createFakeWorkbarServices,
@@ -120,6 +121,10 @@ function createTraceHarness(
       sessionId: string,
       readIndex: number,
     ) => Promise<Result<WorkbarSessionUsageSummary>>;
+    context?: (
+      sessionId: string,
+      readIndex: number,
+    ) => Promise<Result<ContextDiagnosticsResult>>;
   } = {},
 ): TraceHarness {
   const handlers = new Set<(event: SessionEvent) => void>();
@@ -168,6 +173,7 @@ function createTraceHarness(
       // TRACE is re-read, and an enrichment read must not move them.
       context: async (sessionId: string) => {
         harness.contextReads.push(sessionId);
+        if (options.context) return options.context(sessionId, harness.contextReads.length);
         return {
           ok: true as const,
           data: {
@@ -681,5 +687,62 @@ describe('useSessionTrace', () => {
 
     assert.equal(snapshot?.summary, undefined);
     assert.equal(snapshot?.summaryError, true);
+  });
+
+  it('marks an old context snapshot non-current while its refresh is pending or failed', async () => {
+    const { root } = installReactRenderer();
+    let resolveRefresh:
+      | ((result: Result<ContextDiagnosticsResult>) => void)
+      | undefined;
+    const refresh = new Promise<Result<ContextDiagnosticsResult>>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const harness = createTraceHarness({
+      context: async (_sessionId, readIndex) =>
+        readIndex === 1
+          ? {
+              ok: true,
+              data: {
+                status: 'available',
+                providerId: 'anthropic',
+                modelId: 'claude',
+                completedAt: 1,
+                requestPrefix: {
+                  status: 'preserved',
+                  previousSegmentCount: 8,
+                  preservedSegmentCount: 8,
+                },
+              },
+            }
+          : refresh,
+    });
+    let snapshot: ReturnType<typeof useSessionTrace> | undefined;
+    await act(async () => {
+      root.render(
+        createElement(Probe, {
+          services: harness.services,
+          sessionId: 'session-1',
+          active: true,
+          onHookSnapshot: (value) => {
+            snapshot = value;
+          },
+        }),
+      );
+    });
+    assert.equal(snapshot?.context?.status, 'available');
+    assert.equal(snapshot?.contextLoading, false);
+
+    await act(async () => harness.emit(event('complete')));
+    await flushRefresh();
+
+    assert.equal(snapshot?.context?.status, 'available', 'the prior answer remains inspectable');
+    assert.equal(snapshot?.contextLoading, true, 'but it is no longer marked current');
+    assert.equal(snapshot?.contextError, undefined);
+
+    await act(async () => {
+      resolveRefresh?.({ ok: false, error: { code: 'FAILED', message: 'failed' } });
+    });
+    assert.equal(snapshot?.contextLoading, false);
+    assert.equal(snapshot?.contextError, true);
   });
 });

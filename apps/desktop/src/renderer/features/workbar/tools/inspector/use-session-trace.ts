@@ -50,6 +50,8 @@ interface SessionTraceState {
   loading: boolean;
   summaryLoading?: boolean;
   summaryError?: boolean;
+  contextLoading?: boolean;
+  contextError?: boolean;
   loadingEarlier?: boolean;
   error?: string;
 }
@@ -255,26 +257,40 @@ export function useSessionTrace(
     }, [inspector]);
 
   const readContext = useCallback((targetSessionId: string) => {
-      const contextRevision = ++contextRevisionRef.current;
-      // Enrichment, and read as such: the context snapshot has its own owner
-      // and its own failure modes, so it lands when it lands and its absence
-      // costs the composition block, never the trace.
+    const contextRevision = ++contextRevisionRef.current;
+    setState((current) =>
+      current.sessionId === targetSessionId
+        ? { ...current, contextLoading: true, contextError: undefined }
+        : { sessionId: targetSessionId, loading: false, contextLoading: true },
+    );
+    // Enrichment, and read as such: the context snapshot has its own owner
+    // and its own failure modes, so it lands when it lands and its absence
+    // costs the composition block, never the trace.
       void inspector.context(targetSessionId).then(
         (result) => {
           if (contextRevision !== contextRevisionRef.current) return;
           setState((current) =>
-            current.sessionId === targetSessionId && result.ok
-              ? { ...current, context: result.data }
+            current.sessionId === targetSessionId
+              ? {
+                  ...current,
+                  ...(result.ok
+                    ? { context: result.data, contextError: undefined }
+                    : { contextError: true }),
+                  contextLoading: false,
+                }
               : current,
           );
         },
         () => {
-          // A refresh that could not reach the snapshot leaves the last one
-          // standing: it is still the newest answer anyone has, and blanking it
-          // would report "no composition" for a read that simply failed.
+          if (contextRevision !== contextRevisionRef.current) return;
+          setState((current) =>
+            current.sessionId === targetSessionId
+              ? { ...current, contextLoading: false, contextError: true }
+              : current,
+          );
         },
       );
-    }, [inspector]);
+  }, [inspector]);
 
   const load = useCallback(
     (targetSessionId: string) => {

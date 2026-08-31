@@ -189,6 +189,23 @@ test('passes through the Host request-prefix verdict independently of cache usag
 
   assert.deepEqual(overview.requestPrefix, requestPrefix);
   assert.equal(overview.cacheHitRate, 0.5);
+
+  const stale = deriveInspectorOverviewModel(
+    {
+      status: 'available',
+      providerId: 'anthropic',
+      modelId: 'claude',
+      completedAt: 10,
+      inputTokens: 10,
+      contextWindow: 100,
+      requestPrefix,
+    },
+    undefined,
+    { contextCurrent: false },
+  );
+  assert.equal(stale.context, undefined);
+  assert.equal(stale.composition, undefined);
+  assert.equal(stale.requestPrefix, undefined);
 });
 test('derives per-turn cost only from priced model-call step totals', () => {
   const cases: readonly {

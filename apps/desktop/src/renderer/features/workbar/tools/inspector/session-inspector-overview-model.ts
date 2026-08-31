@@ -145,6 +145,11 @@ export interface InspectorOverviewModel {
   requestPrefix?: ContextDiagnosticsRequestPrefix;
 }
 
+export interface InspectorOverviewOptions {
+  /** False while the Host snapshot is refreshing or its refresh failed. */
+  contextCurrent?: boolean;
+}
+
 export function estimatedSessionCost(
   summary: (UsageSummaryV2 & { readonly provenance: UsageProvenance }) | undefined,
 ): number | undefined {
@@ -176,17 +181,19 @@ export function hasUnavailableSessionUsage(
 export function deriveInspectorOverviewModel(
   diagnostics?: ContextDiagnosticsResult,
   usage?: SessionUsageSummary,
+  options?: InspectorOverviewOptions,
 ): InspectorOverviewModel {
   // Both halves of the context block come from the SAME snapshot. They used to
   // be picked separately — the bar from the latest trace attempt that carried a
   // window, the breakdown from the latest diagnostics — so a newest call
   // without a window put one request's fullness above another request's
   // contents. One source cannot disagree with itself (#2323).
-  const composition = compositionState(diagnostics);
-  const context = contextBudget(diagnostics);
+  const currentDiagnostics = options?.contextCurrent === false ? undefined : diagnostics;
+  const composition = compositionState(currentDiagnostics);
+  const context = contextBudget(currentDiagnostics);
   const cacheHitRate = usageCacheHitRate(usage);
   const requestPrefix =
-    diagnostics?.status === 'available' ? diagnostics.requestPrefix : undefined;
+    currentDiagnostics?.status === 'available' ? currentDiagnostics.requestPrefix : undefined;
   return {
     ...(context ? { context } : {}),
     ...(composition ? { composition } : {}),
