@@ -210,12 +210,14 @@ test('a real send seals its observation into SQLite and reconstructs it after re
           }),
         )
       ).flat();
-      assert.equal(canonicalAttempts.length, 1);
-      const observation = canonicalAttempts[0]?.requestObservation;
-      assert.ok(observation);
-      assert.ok(observation.segments.length <= PREPARED_REQUEST_OBSERVATION_MAX_SEGMENTS);
-      assert.ok(observation.segments.length > 0);
-      assert.ok(observation.segments.every((segment) => segment.comparison === 'exact'));
+      assert.equal(canonicalAttempts.length, 2);
+      for (const attempt of canonicalAttempts) {
+        const observation = attempt.requestObservation;
+        assert.ok(observation);
+        assert.ok(observation.segments.length <= PREPARED_REQUEST_OBSERVATION_MAX_SEGMENTS);
+        assert.ok(observation.segments.length > 0);
+        assert.ok(observation.segments.every((segment) => segment.comparison === 'exact'));
+      }
 
       let coldScans = 0;
       const cold = await readLatestContextDiagnostics(
@@ -235,6 +237,7 @@ test('a real send seals its observation into SQLite and reconstructs it after re
       assert.equal(cold.status, 'available');
       if (cold.status !== 'available') return;
       assert.deepEqual(cold.composition, diagnostics.composition);
+      assert.deepEqual(cold.requestPrefix, diagnostics.requestPrefix);
     } finally {
       reopened.close?.();
     }
