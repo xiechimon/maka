@@ -190,6 +190,8 @@ export type AdmitRootTurnResult =
 
 export interface RootTurnAdmissionStore {
   admitRootTurn(input: AdmitRootTurnInput): Promise<AdmitRootTurnResult>;
+  /** Imports a copied durable admission, including frozen historical execution kinds. */
+  importConversationCopyRootTurn(input: AdmitRootTurnInput): Promise<AdmitRootTurnResult>;
   readRootTurnAdmission(sessionId: string, turnId: string): Promise<RootTurnAdmission | undefined>;
   readRootTurnSourceMessageReceipt(
     sessionId: string,
@@ -690,7 +692,18 @@ class SqliteAgentRunStore implements DurableAgentRunStore {
   }
 
   async admitRootTurn(input: AdmitRootTurnInput): Promise<AdmitRootTurnResult> {
-    const admission = normalizeAdmitRootTurnInput(input);
+    return this.#storeRootTurnAdmission(input, false);
+  }
+
+  async importConversationCopyRootTurn(input: AdmitRootTurnInput): Promise<AdmitRootTurnResult> {
+    return this.#storeRootTurnAdmission(input, true);
+  }
+
+  async #storeRootTurnAdmission(
+    input: AdmitRootTurnInput,
+    allowHistoricalExecution: boolean,
+  ): Promise<AdmitRootTurnResult> {
+    const admission = normalizeAdmitRootTurnInput(input, allowHistoricalExecution);
     return this.#lease.transaction('write', () => {
       const existing = readSqliteRootTurnAdmission(
         this.#lease.database,
@@ -1199,7 +1212,10 @@ function normalizeStoredRootTurnStartRejection(
   return Object.freeze(rejection);
 }
 
-function normalizeAdmitRootTurnInput(input: AdmitRootTurnInput): RootTurnAdmission {
+function normalizeAdmitRootTurnInput(
+  input: AdmitRootTurnInput,
+  allowHistoricalExecution = false,
+): RootTurnAdmission {
   assertSafeId(input.sessionId, 'Invalid session id');
   assertSafeId(input.turnId, 'Invalid turn id');
   assertSafeId(input.proposedRunId, 'Invalid run id');
@@ -1226,7 +1242,7 @@ function normalizeAdmitRootTurnInput(input: AdmitRootTurnInput): RootTurnAdmissi
       : decodeSkillInvocationResult(input.skillInvocation);
   const authorization = normalizeRootTurnAdmissionAuthorization(input.authorization);
   const execution = normalizeRootExecutionDescriptor(input.execution);
-  if (execution.kind === 'legacy_automation') {
+  if (execution.kind === 'legacy_automation' && !allowHistoricalExecution) {
     throw new Error('New root admission cannot use removed Automation authority');
   }
   const admission: RootTurnAdmission = {

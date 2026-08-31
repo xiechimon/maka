@@ -43,6 +43,7 @@ test('poisons a Session after an ambiguous durable admission failure', async () 
         }
         return result;
       },
+      importConversationCopyRootTurn: (input) => durableStore.importConversationCopyRootTurn(input),
       readRootTurnAdmission: (sessionId, turnId) =>
         durableStore.readRootTurnAdmission(sessionId, turnId),
       readRootTurnSourceMessageReceipt: (sessionId, sourceMessageId) =>
@@ -194,6 +195,7 @@ test('snapshots recovered admissions without retaining mutable caller references
   const admission = mutableAdmission();
   const store: RootTurnAdmissionStore = {
     admitRootTurn: async () => ({ kind: 'admitted', admission }),
+    importConversationCopyRootTurn: async () => ({ kind: 'admitted', admission }),
     readRootTurnAdmission: async () => admission,
     readRootTurnSourceMessageReceipt: async () => undefined,
     listRootTurnAdmissionsForRecovery: async () => [admission],
@@ -276,6 +278,10 @@ test('returns an owned admission instead of retaining the mutable store result',
   const durableAdmission = mutableAdmission();
   const store: RootTurnAdmissionStore = {
     admitRootTurn: async () => ({ kind: 'admitted', admission: durableAdmission }),
+    importConversationCopyRootTurn: async () => ({
+      kind: 'admitted',
+      admission: durableAdmission,
+    }),
     readRootTurnAdmission: async () => durableAdmission,
     readRootTurnSourceMessageReceipt: async () => undefined,
     listRootTurnAdmissionsForRecovery: async () => [],

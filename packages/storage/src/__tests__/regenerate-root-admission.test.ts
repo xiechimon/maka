@@ -106,6 +106,31 @@ test('new root admissions reject removed Automation authority', async () => {
   }
 });
 
+test('conversation-copy import preserves a historical Automation admission', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'maka-legacy-automation-copy-'));
+  try {
+    const store = createSqliteAgentRunStore(root);
+    const imported = await store.importConversationCopyRootTurn(
+      admissionInput({
+        sessionId: 'copied-session',
+        execution: {
+          kind: 'legacy_automation',
+          automationId: 'automation-1',
+        } as RootExecutionDescriptor,
+      }),
+    );
+
+    assert.equal(imported.kind, 'admitted');
+    assert.deepEqual(imported.admission.execution, {
+      kind: 'legacy_automation',
+      automationId: 'automation-1',
+    });
+    store.close?.();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function admissionInput(overrides: Partial<AdmitRootTurnInput> = {}): AdmitRootTurnInput {
   return {
     sessionId: 'root-session',

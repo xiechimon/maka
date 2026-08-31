@@ -502,6 +502,8 @@ async function createExecutionStoresForWrite<K extends StorageRootKind, E extend
         run(() => agentRunStore.repairEventProjection(sessionId, type, event, options)),
       admitRootTurn: (input: AdmitRootTurnInput): Promise<AdmitRootTurnResult> =>
         run(() => agentRunStore.admitRootTurn(input)),
+      importConversationCopyRootTurn: (input: AdmitRootTurnInput): Promise<AdmitRootTurnResult> =>
+        run(() => agentRunStore.importConversationCopyRootTurn(input)),
       readRootTurnAdmission: (sessionId, turnId) =>
         run(() => agentRunStore.readRootTurnAdmission(sessionId, turnId)),
       readRootTurnStartRejection: (sessionId, turnId) =>

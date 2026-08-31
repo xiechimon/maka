@@ -621,7 +621,7 @@ export class HostSessionRevisionCoordinator {
         source.normalizedInput,
         input.references,
       );
-      const result = await this.#stores.agentRunStore.admitRootTurn({
+      const result = await this.#stores.agentRunStore.importConversationCopyRootTurn({
         sessionId: input.targetSessionId,
         turnId: source.turnId,
         proposedRunId: targetRunId,

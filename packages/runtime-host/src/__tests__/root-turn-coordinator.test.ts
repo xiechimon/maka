@@ -1114,6 +1114,7 @@ test('idle Skill admission persists a canonical draft without history before roo
       admitRootTurn: async () => {
         throw new Error('injected root admission failure');
       },
+      importConversationCopyRootTurn: (input) => store.importConversationCopyRootTurn(input),
       readRootTurnAdmission: (sessionId, turnId) => store.readRootTurnAdmission(sessionId, turnId),
       readRootTurnSourceMessageReceipt: (sessionId, messageId) =>
         store.readRootTurnSourceMessageReceipt(sessionId, messageId),
@@ -3031,6 +3032,7 @@ test('successor admission failure retains the terminal transition and its confir
         }
         return store.admitRootTurn(input);
       },
+      importConversationCopyRootTurn: (input) => store.importConversationCopyRootTurn(input),
       readRootTurnAdmission: (sessionId, turnId) => store.readRootTurnAdmission(sessionId, turnId),
       readRootTurnSourceMessageReceipt: (sessionId, messageId) =>
         store.readRootTurnSourceMessageReceipt(sessionId, messageId),
@@ -3139,6 +3141,7 @@ test('shutdown contains a successor backend start rejected by Interaction drain'
         }
         return store.admitRootTurn(input);
       },
+      importConversationCopyRootTurn: (input) => store.importConversationCopyRootTurn(input),
       readRootTurnAdmission: (sessionId, turnId) => store.readRootTurnAdmission(sessionId, turnId),
       readRootTurnSourceMessageReceipt: (sessionId, messageId) =>
         store.readRootTurnSourceMessageReceipt(sessionId, messageId),
