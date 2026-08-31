@@ -36,6 +36,7 @@ import {
 } from '@maka/runtime/openai-codex-history-compactor';
 import { buildPricingLookup, recordToolInvocation } from '@maka/runtime/telemetry';
 import { buildProviderOptions, getAIModel } from '@maka/runtime/model-factory';
+import { resolveModelRuntime } from '@maka/runtime/model-runtime';
 import {
   createProxiedFetchTransport,
   type ProxiedFetchProxy,
