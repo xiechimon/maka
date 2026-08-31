@@ -136,11 +136,12 @@ export interface InspectorOverviewModel {
    * Absent when no input was metered at all — a rate over nothing is not
    * zero, it is unknown.
    *
-   * The only token figure the panel keeps. The raw totals it used to carry
-   * were priced by `totals.costUsd`, sized by the context bar and audited in
-   * the run ledger; three statements of the same tokens is two too many.
+   * Kept beside the provider's reported cache read/write counts, never used to
+   * infer the semantic request-prefix verdict.
    */
   cacheHitRate?: number;
+  /** Provider-reported cache token usage; never inferred from semantic continuity. */
+  providerCacheUsage?: { readonly read: number; readonly write: number };
   /** Runtime/Host conclusion, passed through without local comparison. */
   requestPrefix?: ContextDiagnosticsRequestPrefix;
 }
@@ -192,14 +193,36 @@ export function deriveInspectorOverviewModel(
   const composition = compositionState(currentDiagnostics);
   const context = contextBudget(currentDiagnostics);
   const cacheHitRate = usageCacheHitRate(usage);
+  const providerCacheUsage = completeProviderCacheUsage(usage);
   const requestPrefix =
     currentDiagnostics?.status === 'available' ? currentDiagnostics.requestPrefix : undefined;
   return {
     ...(context ? { context } : {}),
     ...(composition ? { composition } : {}),
     ...(cacheHitRate !== undefined ? { cacheHitRate } : {}),
+    ...(providerCacheUsage ? { providerCacheUsage } : {}),
     ...(requestPrefix ? { requestPrefix } : {}),
   };
+}
+
+function completeProviderCacheUsage(
+  usage: SessionUsageSummary | undefined,
+): InspectorOverviewModel['providerCacheUsage'] {
+  const provenance = usage?.provenance;
+  if (!usage || !provenance) return undefined;
+  const coverage = provenance.coverage;
+  if (
+    coverage.attempts === 0 ||
+    coverage.usageReportedAttempts !== coverage.attempts ||
+    coverage.usagePartialAttempts > 0 ||
+    coverage.usageMissingAttempts > 0 ||
+    provenance.legacyRecords > 0 ||
+    provenance.unreadableRecords > 0 ||
+    provenance.pendingRepairs > 0
+  ) {
+    return undefined;
+  }
+  return { read: usage.totalTokens.cacheRead, write: usage.totalTokens.cacheWrite };
 }
 
 function usageCacheHitRate(usage: SessionUsageSummary | undefined): number | undefined {

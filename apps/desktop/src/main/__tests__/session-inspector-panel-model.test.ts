@@ -137,6 +137,7 @@ test('does not estimate a cache-hit ratio from partial usage', () => {
   });
 
   assert.equal(overview.cacheHitRate, undefined);
+  assert.equal(overview.providerCacheUsage, undefined);
 });
 
 test('passes through the Host request-prefix verdict independently of cache usage', () => {
@@ -189,6 +190,7 @@ test('passes through the Host request-prefix verdict independently of cache usag
 
   assert.deepEqual(overview.requestPrefix, requestPrefix);
   assert.equal(overview.cacheHitRate, 0.5);
+  assert.deepEqual(overview.providerCacheUsage, { read: 5, write: 2 });
 
   const stale = deriveInspectorOverviewModel(
     {

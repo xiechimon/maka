@@ -238,15 +238,13 @@ export function SessionInspectorPanel(props: { sessionId: string; active: boolea
 }
 
 /**
- * The glance layer: two figures, then the window.
+ * The glance layer: Session usage figures, then the current-request window.
  *
  * What survived a pass over "who reads this number, and to decide what":
  *
- * - Cost and cache hit rate are the Session-wide figures a reader opens the tab
- *   for, and as figures rather than table rows they also give the column
- *   something to fill. They open the panel with nothing over them: a heading
- *   above a 20px figure is a caption ranking below what it captions, and a
- *   StatCell's own label already does that job at the right size.
+ * - Cost, cache hit rate, and provider cache read/write are Session-wide
+ *   figures. They remain separate from the request-prefix tag, whose conclusion
+ *   belongs to Runtime/Host and says nothing about provider cache hits.
  * - The context bar stays, because it is the only thing here that answers a
  *   question about NOW rather than about the past.
  *
@@ -257,10 +255,9 @@ export function SessionInspectorPanel(props: { sessionId: string; active: boolea
  *   names the model each call actually used, per call. A single title picking
  *   the most recent one repeated that and, in a session that switched models,
  *   was less true than the rows it sat over.
- * - Token totals and the reasoning split. Cost already prices the tokens, the
- *   bar already sizes the prompt, and the hit rate already reports the cache;
- *   `248,800 / 740` mostly restated how many turns there were. The exact
- *   counts live in the run ledger, which is where an audit belongs.
+ * - General token totals and the reasoning split. Cost already prices them and
+ *   the bar already sizes the prompt; the cache read/write totals remain only
+ *   because they are the provider facts the semantic tag must not impersonate.
  * - The retry and compaction counts. Both are EVENTS, and the timeline below
  *   lists them — a retry as `×2` on the step that retried, a compaction as
  *   its own step. Counting them again up here was summarising a list that is
@@ -298,6 +295,18 @@ function InspectorOverview(props: {
               label={copy.overview.cacheHit}
               value={formatPercent(overview.cacheHitRate)}
             />
+          )}
+          {overview.providerCacheUsage && (
+            <>
+              <InspectorOverviewStat
+                label={copy.overview.cacheRead}
+                value={formatCompactNumber(overview.providerCacheUsage.read)}
+              />
+              <InspectorOverviewStat
+                label={copy.overview.cacheWrite}
+                value={formatCompactNumber(overview.providerCacheUsage.write)}
+              />
+            </>
           )}
           <Text type="supporting" color="secondary">
             {copy.costEstimateHelp}

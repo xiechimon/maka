@@ -257,8 +257,10 @@ export interface DesktopConversationCopy {
         used: string;
         free: string;
       };
-      /** The three figures a reader opens this tab for, as headline stats. */
+      /** Provider usage figures shown independently from semantic continuity. */
       cacheHit: string;
+      cacheRead: string;
+      cacheWrite: string;
       requestPrefix: {
         noPredecessor: string;
         unavailable: string;
@@ -600,6 +602,8 @@ const COPY = {
           free: '剩余',
         },
         cacheHit: '缓存命中率',
+        cacheRead: 'Provider 缓存读取',
+        cacheWrite: 'Provider 缓存写入',
         requestPrefix: {
           noPredecessor: '请求前缀 · 没有前驱',
           unavailable: '请求前缀 · 不可用',
@@ -852,6 +856,8 @@ const COPY = {
           free: 'Remaining',
         },
         cacheHit: 'Cache hit rate',
+        cacheRead: 'Provider cache read',
+        cacheWrite: 'Provider cache write',
         requestPrefix: {
           noPredecessor: 'Request prefix · no predecessor',
           unavailable: 'Request prefix · unavailable',
