@@ -221,6 +221,12 @@ describe('Runtime Host bootstrap protocol', () => {
     assert.ok(RUNTIME_HOST_COMPATIBILITY_EPOCH > 53);
   });
 
+  test('publishes a new compatibility epoch for semantic request-prefix diagnostics', () => {
+    // Epoch 78 Clients reject requestPrefix on the closed context diagnostics
+    // result, so mixed-version peers must fail during the handshake instead.
+    assert.ok(RUNTIME_HOST_COMPATIBILITY_EPOCH > 78);
+  });
+
   test('publishes a new compatibility epoch for queued message editing', () => {
     assert.ok(RUNTIME_HOST_COMPATIBILITY_EPOCH > 45);
   });
