@@ -266,30 +266,30 @@ export function useSessionTrace(
     // Enrichment, and read as such: the context snapshot has its own owner
     // and its own failure modes, so it lands when it lands and its absence
     // costs the composition block, never the trace.
-      void inspector.context(targetSessionId).then(
-        (result) => {
-          if (contextRevision !== contextRevisionRef.current) return;
-          setState((current) =>
-            current.sessionId === targetSessionId
-              ? {
-                  ...current,
-                  ...(result.ok
-                    ? { context: result.data, contextError: undefined }
-                    : { contextError: true }),
-                  contextLoading: false,
-                }
-              : current,
-          );
-        },
-        () => {
-          if (contextRevision !== contextRevisionRef.current) return;
-          setState((current) =>
-            current.sessionId === targetSessionId
-              ? { ...current, contextLoading: false, contextError: true }
-              : current,
-          );
-        },
-      );
+    void inspector.context(targetSessionId).then(
+      (result) => {
+        if (contextRevision !== contextRevisionRef.current) return;
+        setState((current) =>
+          current.sessionId === targetSessionId
+            ? {
+                ...current,
+                ...(result.ok
+                  ? { context: result.data, contextError: undefined }
+                  : { contextError: true }),
+                contextLoading: false,
+              }
+            : current,
+        );
+      },
+      () => {
+        if (contextRevision !== contextRevisionRef.current) return;
+        setState((current) =>
+          current.sessionId === targetSessionId
+            ? { ...current, contextLoading: false, contextError: true }
+            : current,
+        );
+      },
+    );
   }, [inspector]);
 
   const load = useCallback(
