@@ -401,9 +401,7 @@ function isRequestPrefixPredecessor(value: unknown): value is RequestPrefixPrede
     return Object.keys(value).length === 1;
   }
   return (
-    value.kind === 'attempt' &&
-    Object.keys(value).length === 2 &&
-    isNonEmptyString(value.attemptId)
+    value.kind === 'attempt' && Object.keys(value).length === 2 && isNonEmptyString(value.attemptId)
   );
 }
 

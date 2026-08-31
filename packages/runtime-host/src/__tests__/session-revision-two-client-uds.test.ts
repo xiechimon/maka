@@ -1625,9 +1625,8 @@ async function verifyDurableBranch(
       (await execution.sessionStore.readHeaderSnapshot(lineageBranchTargetId)).parentSessionId,
       lineageRevisionTargetId,
     );
-    const copiedLineage = await execution.agentRunStore.listRootTurnAdmissionsForRecovery(
-      lineageBranchTargetId,
-    );
+    const copiedLineage =
+      await execution.agentRunStore.listRootTurnAdmissionsForRecovery(lineageBranchTargetId);
     assert.deepEqual(
       copiedLineage.map((admission) => ({
         turnId: admission.turnId,

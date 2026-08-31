@@ -1023,10 +1023,7 @@ function rewriteRootExecution(
   }
 }
 
-function requiredCopiedRootRunId(
-  sourceRunId: string,
-  runIds: ReadonlyMap<string, string>,
-): string {
+function requiredCopiedRootRunId(sourceRunId: string, runIds: ReadonlyMap<string, string>): string {
   const targetRunId = runIds.get(sourceRunId);
   if (!targetRunId) throw new Error(`Conversation copy is missing root AgentRun ${sourceRunId}`);
   return targetRunId;

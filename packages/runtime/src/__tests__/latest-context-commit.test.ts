@@ -134,13 +134,7 @@ test('a real send seals its observation into SQLite and reconstructs it after re
         // Drain the causal turn so its run reaches the durable ledger.
       }
     };
-    await sendAdmittedTurn(
-      'turn-1',
-      'run-1',
-      'message-1',
-      'what is my context made of?',
-      null,
-    );
+    await sendAdmittedTurn('turn-1', 'run-1', 'message-1', 'what is my context made of?', null);
     await sendAdmittedTurn(
       'turn-2',
       'run-2',
@@ -175,9 +169,9 @@ test('a real send seals its observation into SQLite and reconstructs it after re
     );
     const recordedAttempts = (
       await Promise.all(
-        (await runStore.listSessionRuns(session.id)).map((run) =>
-          runStore.readEvents(session.id, run.runId),
-        ),
+        (
+          await runStore.listSessionRuns(session.id)
+        ).map((run) => runStore.readEvents(session.id, run.runId)),
       )
     )
       .flat()

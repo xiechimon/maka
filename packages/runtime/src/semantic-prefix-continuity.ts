@@ -100,11 +100,7 @@ export async function resolveRequestPrefixPredecessor(input: {
   const { current, lineage, store } = input;
   if (current.callKind !== 'main') return { kind: 'unavailable' };
 
-  const sameRunAttempts = await readCanonicalMainAttempts(
-    store,
-    current.sessionId,
-    current.runId,
-  );
+  const sameRunAttempts = await readCanonicalMainAttempts(store, current.sessionId, current.runId);
   if (current.attempt > 0) {
     return uniqueAttempt(
       sameRunAttempts.filter(

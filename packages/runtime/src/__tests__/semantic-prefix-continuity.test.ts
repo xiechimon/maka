@@ -36,10 +36,7 @@ test('reports preserved when the next request only appends model-facing segments
     segment('message', 0, 'user-1', 'user'),
     segment('message', 1, 'assistant-1', 'assistant'),
   ]);
-  const current = observation([
-    ...previous.segments,
-    segment('message', 2, 'user-2', 'user'),
-  ]);
+  const current = observation([...previous.segments, segment('message', 2, 'user-2', 'user')]);
 
   assert.deepEqual(
     deriveSemanticPrefixContinuity({
@@ -296,9 +293,7 @@ test('selects the predecessor from the durable previous-root-turn authority', as
     lineage: {},
     store: {
       readRootTurnAdmission: async (_sessionId, turnId) =>
-        turnId === 'turn-2'
-          ? { runId: 'run-2', previousRootTurnId: 'turn-1' }
-          : undefined,
+        turnId === 'turn-2' ? { runId: 'run-2', previousRootTurnId: 'turn-1' } : undefined,
       listSessionRuns: async () => [{ runId: 'run-1', turnId: 'turn-1' }],
       readEvents: async () => [attemptEvent(previous)],
     },
@@ -346,8 +341,7 @@ test('an overlapping turn never skips its unavailable durable predecessor', asyn
         { runId: 'run-1', turnId: 'turn-1' },
         { runId: 'run-2', turnId: 'turn-2' },
       ],
-      readEvents: async (_sessionId, runId) =>
-        runId === 'run-1' ? [attemptEvent(older)] : [],
+      readEvents: async (_sessionId, runId) => (runId === 'run-1' ? [attemptEvent(older)] : []),
     },
   });
 

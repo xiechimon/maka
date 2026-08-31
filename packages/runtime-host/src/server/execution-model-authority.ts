@@ -739,7 +739,10 @@ interface ResolvedExecutionTarget {
   readonly proxySecret?: string;
   readonly requestPrefixDomainBasis: {
     readonly connectionId: string;
-    readonly connectionCredential: { readonly credentialId: string; readonly revision: number } | null;
+    readonly connectionCredential: {
+      readonly credentialId: string;
+      readonly revision: number;
+    } | null;
     readonly requestHeadersCredential: {
       readonly credentialId: string;
       readonly revision: number;
@@ -910,13 +913,9 @@ export async function resolveExecutionTarget(
 }
 
 function credentialVersionBasis(
-  material:
-    | { readonly credentialId: string; readonly revision: number }
-    | undefined,
+  material: { readonly credentialId: string; readonly revision: number } | undefined,
 ): { readonly credentialId: string; readonly revision: number } | null {
-  return material
-    ? { credentialId: material.credentialId, revision: material.revision }
-    : null;
+  return material ? { credentialId: material.credentialId, revision: material.revision } : null;
 }
 
 export function readDuringBackendCreation<T>(
