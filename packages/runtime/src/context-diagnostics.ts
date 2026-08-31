@@ -104,7 +104,7 @@ export type ContextDiagnostics =
       composition?: ContextDiagnosticsComposition;
       compaction?: ContextDiagnosticsCompaction;
       /** Semantic request-prefix continuity, separate from provider cache usage. */
-      requestPrefix?: SemanticPrefixContinuity;
+      requestPrefix: SemanticPrefixContinuity;
     };
 
 export interface ContextDiagnosticsComposition {
@@ -236,7 +236,7 @@ async function rebuildContextFromLedger(
   const boundary = latestCheckpointBefore(checkpoints, resolved);
   const requestPrefix = resolved.attempt
     ? rebuiltRequestPrefix(resolved.attempt, canonicalAttempts)
-    : undefined;
+    : unavailableRequestPrefix();
   const snapshot: LatestContextSnapshot = {
     schemaVersion: LATEST_CONTEXT_SNAPSHOT_SCHEMA_VERSION,
     attemptId: resolved.attemptId,
@@ -250,7 +250,7 @@ async function rebuildContextFromLedger(
     ...(resolved.contextWindow !== undefined ? { contextWindow: resolved.contextWindow } : {}),
     ...(resolved.composition ? { composition: resolved.composition } : {}),
     ...(boundary ? { compaction: contextDiagnosticsCompactionOf(boundary.checkpoint) } : {}),
-    ...(requestPrefix ? { requestPrefix } : {}),
+    requestPrefix,
   };
   // Repair on the way out, so this scan happens once per session rather than
   // on every panel refresh. Best-effort: the caller already has its answer,
@@ -341,7 +341,7 @@ function availableFrom(snapshot: LatestContextSnapshot): ContextDiagnostics {
     ...(snapshot.contextWindow !== undefined ? { contextWindow: snapshot.contextWindow } : {}),
     ...(snapshot.composition ? { composition: snapshot.composition } : {}),
     ...(snapshot.compaction ? { compaction: snapshot.compaction } : {}),
-    ...(snapshot.requestPrefix ? { requestPrefix: snapshot.requestPrefix } : {}),
+    requestPrefix: snapshot.requestPrefix ?? unavailableRequestPrefix(),
   };
 }
 
@@ -410,6 +410,11 @@ function rebuiltRequestPrefix(
     predecessor = resolved ? { kind: 'attempt', attempt: resolved } : { kind: 'unavailable' };
   }
   return deriveAttemptSemanticPrefixContinuity(attempt, predecessor);
+}
+
+/** Historical projections cannot prove continuity merely by lacking the field. */
+function unavailableRequestPrefix(): SemanticPrefixContinuity {
+  return { status: 'unavailable', previousSegmentCount: 0, preservedSegmentCount: 0 };
 }
 
 function latestCheckpointBefore(

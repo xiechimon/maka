@@ -54,6 +54,11 @@ test('serves the sealed snapshot without reading a single run', async () => {
     assert.equal(diagnostics.status, 'available');
     if (diagnostics.status !== 'available') return;
     assert.deepEqual(diagnostics.composition?.tools, [{ name: 'Bash', bytes: 800 }]);
+    assert.deepEqual(diagnostics.requestPrefix, {
+      status: 'unavailable',
+      previousSegmentCount: 0,
+      preservedSegmentCount: 0,
+    });
     assert.equal(scanned, 0, 'a sealed snapshot is one projection read');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -248,6 +253,11 @@ test('reads a provider-only ledger that predates canonical metering', async () =
   if (diagnostics.status !== 'available') return;
   assert.equal(diagnostics.modelId, 'model-old');
   assert.deepEqual(diagnostics.composition?.tools, [{ name: 'Bash', bytes: 800 }]);
+  assert.deepEqual(diagnostics.requestPrefix, {
+    status: 'unavailable',
+    previousSegmentCount: 0,
+    preservedSegmentCount: 0,
+  });
 });
 
 test('a canonical record on the ledger keeps the legacy path out of it', async () => {
@@ -851,6 +861,7 @@ function meteringEvent(
       callKind: 'main',
       providerId: 'anthropic',
       modelId,
+      requestPrefixDomain: `sha256:${'d'.repeat(64)}`,
       startedAt: completedAt - 1,
       completedAt,
       latencyMs: 1,
