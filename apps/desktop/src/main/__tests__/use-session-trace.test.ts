@@ -745,4 +745,53 @@ describe('useSessionTrace', () => {
     assert.equal(snapshot?.contextLoading, false);
     assert.equal(snapshot?.contextError, true);
   });
+
+  it('invalidates context before an inactive Inspector can be reactivated', async () => {
+    const { root } = installReactRenderer();
+    const pendingRefresh = new Promise<Result<ContextDiagnosticsResult>>(() => undefined);
+    const harness = createTraceHarness({
+      context: async (_sessionId, readIndex) =>
+        readIndex === 1
+          ? {
+              ok: true,
+              data: {
+                status: 'available',
+                providerId: 'anthropic',
+                modelId: 'claude',
+                completedAt: 1,
+                requestPrefix: {
+                  status: 'preserved',
+                  previousSegmentCount: 8,
+                  preservedSegmentCount: 8,
+                },
+              },
+            }
+          : pendingRefresh,
+    });
+    let snapshot: ReturnType<typeof useSessionTrace> | undefined;
+    const render = async (active: boolean) => {
+      await act(async () => {
+        root.render(
+          createElement(Probe, {
+            services: harness.services,
+            sessionId: 'session-1',
+            active,
+            onHookSnapshot: (value) => {
+              snapshot = value;
+            },
+          }),
+        );
+      });
+    };
+
+    await render(true);
+    assert.equal(snapshot?.context?.status, 'available');
+
+    await render(false);
+    assert.equal(snapshot?.context, undefined);
+
+    await render(true);
+    assert.equal(snapshot?.context, undefined);
+    assert.equal(snapshot?.contextLoading, true);
+  });
 });

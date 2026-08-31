@@ -310,6 +310,17 @@ export function useSessionTrace(
         traceWindowRef.current = undefined;
         desiredPageCountRef.current = undefined;
         setState(EMPTY_STATE);
+      } else {
+        setState((current) =>
+          current.sessionId === sessionId
+            ? {
+                ...current,
+                context: undefined,
+                contextLoading: false,
+                contextError: undefined,
+              }
+            : current,
+        );
       }
       return;
     }
