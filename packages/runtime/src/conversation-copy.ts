@@ -26,6 +26,7 @@ import type {
 import type { RuntimeEvent } from '@maka/core/runtime-event';
 import type { RuntimeEventStore } from '@maka/core/runtime-event-store';
 import type { StorageRef, ToolResultContent } from '@maka/core/events';
+import type { MessageContent } from '@maka/core/events';
 import { parseAttachmentResourceRef } from '@maka/core/attachments';
 import { markPersisted } from '@maka/core/persisted-value';
 import type { StoredMessage } from '@maka/core/session';
@@ -229,6 +230,24 @@ export function rewriteConversationCopyMessage(
     };
   }
   return message;
+}
+
+/** Rewrites Session-owned attachment references inside durable root input. */
+export function rewriteConversationCopyMessageContent(
+  content: MessageContent,
+  references: ConversationCopyArtifactReferenceMap,
+): MessageContent {
+  return {
+    ...content,
+    ...(content.attachments
+      ? {
+          attachments: content.attachments.map((attachment) => ({
+            ...attachment,
+            ref: rewriteStorageRef(attachment.ref, references),
+          })),
+        }
+      : {}),
+  };
 }
 
 function rewriteAttachmentResourceRefs(

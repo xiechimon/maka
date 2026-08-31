@@ -60,6 +60,13 @@ export class RootAdmissionOwner {
     }
   }
 
+  /** Releases process-local state after the durable Session is discarded. */
+  retireSession(sessionId: string): void {
+    this.#admissionsBySession.delete(sessionId);
+    this.#tips.delete(sessionId);
+    this.#poisonedSessions.delete(sessionId);
+  }
+
   async recoverSession(sessionId: string): Promise<readonly RootTurnAdmission[]> {
     if (this.#admissionsBySession.has(sessionId)) {
       throw new Error(`Root Turn recovery chain was already installed for Session ${sessionId}`);

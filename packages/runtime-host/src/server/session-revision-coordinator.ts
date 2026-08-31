@@ -19,6 +19,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepResearchSession } from '@maka/core/deep-research';
+import { messageContentDigest, type MessageContent } from '@maka/core/events';
 import { SIDE_CONVERSATION_SESSION_LABEL } from '@maka/core/side-conversation';
 import type { RuntimeEvent } from '@maka/core/runtime-event';
 import type { CreateSessionInput } from '@maka/core/runtime-inputs';
@@ -37,6 +38,8 @@ import {
   collectConversationCopyLinkedChildReferences,
   createConversationCopySlice,
   prepareConversationRuntimeLedgerCopy,
+  rewriteConversationCopyMessageContent,
+  type ConversationCopyArtifactReferenceMap,
   type ConversationRuntimeLedgerCopyPlan,
 } from '@maka/runtime/conversation-copy';
 import { isArchivedToolResultPlaceholder } from '@maka/runtime/context-budget';
@@ -49,6 +52,7 @@ import {
   authenticateExecutionStoresWriter,
   isSessionNotFoundError,
   type ExecutionStoresWriter,
+  type RootTurnAdmission,
 } from '@maka/storage/execution-stores';
 import {
   authenticateInteractiveTaskLedgerWriter,
@@ -68,6 +72,7 @@ import type {
 import { type SessionAdmissionLease, SessionAdmissionGate } from './session-admission-gate.js';
 import { projectSessionCatalogRecord } from './session-catalog-coordinator.js';
 import type { SessionContinuityCoordinator } from './session-continuity-coordinator.js';
+import type { RootAdmissionOwner } from './root-admission-owner.js';
 import {
   agentGraphRevisionAdmissionSessionIds,
   prepareAgentGraphRevisionReferences,
@@ -102,6 +107,7 @@ export interface HostSessionRevisionCoordinatorOptions {
   readonly manager: SessionManager;
   readonly admission: SessionAdmissionGate;
   readonly continuity: SessionContinuityCoordinator;
+  readonly rootAdmissions: RootAdmissionOwner;
   readonly graph: Pick<
     import('@maka/runtime/stream-graph-coordinator').AgentGraphCoordinator,
     'readGraphState' | 'readSessionState'
@@ -532,6 +538,13 @@ export class HostSessionRevisionCoordinator {
         runtimeEventStore: this.#stores.runtimeEventStore,
         newId: randomUUID,
       });
+      await this.#copyRootTurnAdmissions({
+        sourceSessionId: input.sourceSessionId,
+        targetSessionId: input.targetSessionId,
+        copyTurnIds,
+        runIdMap: runtimeCopy.runIdMap,
+        references,
+      });
       const copiedMessages = runtimeCopy.copiedMessages;
       await this.#taskLedger.copyConversationTaskLedger({
         sourceSessionId: input.sourceSessionId,
@@ -560,11 +573,13 @@ export class HostSessionRevisionCoordinator {
           copiedMessages.some((message) => message.type === 'user'),
       });
       await this.options.continuity.refreshCanonical(input.targetSessionId, lease);
+      const session = projectSessionCatalogRecord(
+        await this.#stores.sessionStore.readCatalogRecord(input.targetSessionId),
+      );
+      await this.options.rootAdmissions.recoverSession(input.targetSessionId);
       return copySuccess({
         kind: 'committed',
-        session: projectSessionCatalogRecord(
-          await this.#stores.sessionStore.readCatalogRecord(input.targetSessionId),
-        ),
+        session,
       });
     } catch (error) {
       console.error(
@@ -576,6 +591,59 @@ export class HostSessionRevisionCoordinator {
         requestFingerprint,
         conversationCopyCommitFailureMessage(error),
       );
+    }
+  }
+
+  async #copyRootTurnAdmissions(input: {
+    readonly sourceSessionId: string;
+    readonly targetSessionId: string;
+    readonly copyTurnIds: readonly string[];
+    readonly runIdMap: readonly {
+      readonly sourceRunId: string;
+      readonly targetRunId: string;
+    }[];
+    readonly references: ConversationCopyArtifactReferenceMap;
+  }): Promise<void> {
+    const retainedTurns = new Set(input.copyTurnIds);
+    const runIds = new Map(
+      input.runIdMap.map(({ sourceRunId, targetRunId }) => [sourceRunId, targetRunId]),
+    );
+    const sourceAdmissions = await this.#stores.agentRunStore.listRootTurnAdmissionsForRecovery(
+      input.sourceSessionId,
+    );
+    for (const source of sourceAdmissions) {
+      if (!retainedTurns.has(source.turnId)) continue;
+      const targetRunId = runIds.get(source.runId);
+      if (!targetRunId) {
+        throw new Error(`Conversation copy is missing root AgentRun ${source.runId}`);
+      }
+      const normalizedInput = rewriteOptionalRootMessageContent(
+        source.normalizedInput,
+        input.references,
+      );
+      const result = await this.#stores.agentRunStore.admitRootTurn({
+        sessionId: input.targetSessionId,
+        turnId: source.turnId,
+        proposedRunId: targetRunId,
+        proposedUserMessageId: source.userMessageId,
+        execution: rewriteRootExecution(source, normalizedInput, input.targetSessionId, runIds),
+        previousRootTurnId:
+          source.previousRootTurnId && retainedTurns.has(source.previousRootTurnId)
+            ? source.previousRootTurnId
+            : null,
+        normalizedInput,
+        ...(source.turnOrchestration ? { turnOrchestration: source.turnOrchestration } : {}),
+        ...(source.skillInvocation ? { skillInvocation: source.skillInvocation } : {}),
+        ...(source.authorization ? { authorization: source.authorization } : {}),
+        sourceMessages: source.sourceMessages.map((message) => ({
+          ...message,
+          content: rewriteConversationCopyMessageContent(message.content, input.references),
+        })),
+        admittedAt: source.admittedAt,
+      });
+      if (result.kind !== 'admitted') {
+        throw new Error(`Conversation copy root Turn ${source.turnId} was not admitted`);
+      }
     }
   }
 
@@ -812,15 +880,14 @@ export class HostSessionRevisionCoordinator {
       header.id,
       copy.requestFingerprint,
     );
+    this.options.rootAdmissions.retireSession(header.id);
   }
 
   async #hasAdmittedRevisionTurn(sessionId: string): Promise<boolean> {
-    if (
-      (await this.#stores.agentRunStore.listRootTurnAdmissionsForRecovery(sessionId)).length > 0
-    ) {
-      return true;
-    }
-    const messages = await this.#stores.sessionStore.readMessagesForRecovery(sessionId);
+    const [admissions, messages] = await Promise.all([
+      this.#stores.agentRunStore.listRootTurnAdmissionsForRecovery(sessionId),
+      this.#stores.sessionStore.readMessagesForRecovery(sessionId),
+    ]);
     let boundary = -1;
     for (let index = 0; index < messages.length; index += 1) {
       const message = messages[index]!;
@@ -832,7 +899,18 @@ export class HostSessionRevisionCoordinator {
         boundary = index;
       }
     }
-    return boundary >= 0 && messages.slice(boundary + 1).some((message) => message.type === 'user');
+    if (boundary < 0) return admissions.length > 0;
+    const copiedTurnIds = new Set(
+      messages
+        .slice(0, boundary)
+        .flatMap((message) =>
+          'turnId' in message && typeof message.turnId === 'string' ? [message.turnId] : [],
+        ),
+    );
+    return (
+      admissions.some((admission) => !copiedTurnIds.has(admission.turnId)) ||
+      messages.slice(boundary + 1).some((message) => message.type === 'user')
+    );
   }
 
   async #hasCommittedConversationCopyDependent(sessionId: string): Promise<boolean> {
@@ -893,6 +971,65 @@ function conversationCopyStartNote(
             revisionState: 'preparing',
           },
   };
+}
+
+function rewriteOptionalRootMessageContent(
+  content: MessageContent | null,
+  references: ConversationCopyArtifactReferenceMap,
+): MessageContent | null {
+  return content === null ? null : rewriteConversationCopyMessageContent(content, references);
+}
+
+function rewriteRootExecution(
+  source: RootTurnAdmission,
+  normalizedInput: MessageContent | null,
+  targetSessionId: string,
+  runIds: ReadonlyMap<string, string>,
+): RootTurnAdmission['execution'] {
+  const execution = source.execution;
+  switch (execution.kind) {
+    case 'external_message':
+      return execution.inputDigest && normalizedInput
+        ? { ...execution, inputDigest: messageContentDigest(normalizedInput) }
+        : execution;
+    case 'workhub_coordination':
+      if (!normalizedInput) throw new Error('Copied WorkHub root has no normalized input');
+      return { ...execution, inputDigest: messageContentDigest(normalizedInput) };
+    case 'linked_child_resume':
+    case 'linked_child_provider_retry':
+      return {
+        ...execution,
+        sourceRunId: requiredCopiedRootRunId(execution.sourceRunId, runIds),
+      };
+    case 'claimed_agent_graph_intent':
+      return {
+        ...execution,
+        claim: {
+          ...execution.claim,
+          targetSessionId,
+          targetRunId: requiredCopiedRootRunId(execution.claim.targetRunId, runIds),
+        },
+      };
+    case 'safe_boundary_continuation':
+      throw new Error('Conversation copy cannot import safe-boundary root lineage');
+    case 'regenerate':
+    case 'context_compact':
+    case 'scheduled_task':
+    case 'legacy_automation':
+    case 'goal':
+    case 'agent_graph_supervisor_wake':
+    case 'linked_child_initial':
+      return execution;
+  }
+}
+
+function requiredCopiedRootRunId(
+  sourceRunId: string,
+  runIds: ReadonlyMap<string, string>,
+): string {
+  const targetRunId = runIds.get(sourceRunId);
+  if (!targetRunId) throw new Error(`Conversation copy is missing root AgentRun ${sourceRunId}`);
+  return targetRunId;
 }
 
 function conversationCopySemanticKind(

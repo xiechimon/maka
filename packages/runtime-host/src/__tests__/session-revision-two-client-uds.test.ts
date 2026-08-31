@@ -430,6 +430,17 @@ async function verifyConcurrentRevisionAuthority(
       }),
       { kind: 'session', session: null },
     );
+    const retriedAbandonedRevision = await desktop.request('session.revision.create', {
+      ...revisionInput,
+      targetSessionId: abandonedTargetId,
+    });
+    assert.equal(retriedAbandonedRevision.kind, 'committed');
+    assert.deepEqual(
+      await desktop.request('session.revision.abandon', {
+        targetSessionId: abandonedTargetId,
+      }),
+      { kind: 'abandoned', sessionId: abandonedTargetId },
+    );
 
     const sourceAfterRevision = await querySession(tui, sourceSessionId);
     const staleExpectedRevision = sourceAfterRevision.revision + 1;
@@ -635,6 +646,11 @@ async function verifyRestartRecoveryAndAdmission(
       expectedSourceRevision: lineageSource.revision,
     });
     assert.equal(lineageBranch.kind, 'committed');
+    await restarted.request('turn.start', {
+      sessionId: LINEAGE_BRANCH_TARGET_ID,
+      turnId: 'lineage-branch-first-new-turn',
+      content: { text: 'continue from the copied causal tip' },
+    });
     assert.deepEqual(
       await restarted.request('session.revision.abandon', {
         targetSessionId: LINEAGE_REVISION_TARGET_ID,
@@ -1024,6 +1040,45 @@ async function seedSource(
     for (const event of sourceRuntimeEvents) {
       await execution.runtimeEventStore.appendRuntimeEvent(event.sessionId, event.runId, event);
     }
+    const firstAdmission = await execution.agentRunStore.admitRootTurn({
+      sessionId: source.id,
+      turnId: 'turn-1',
+      proposedRunId: 'run-turn-1',
+      proposedUserMessageId: 'user-1',
+      execution: { kind: 'external_message' },
+      previousRootTurnId: null,
+      normalizedInput: {
+        text: 'first',
+        attachments: [
+          {
+            kind: 'code',
+            name: 'source.txt',
+            mimeType: 'text/plain',
+            bytes: 14,
+            ref: {
+              kind: 'session_file',
+              sessionId: source.id,
+              relativePath: artifact.relativePath,
+            },
+          },
+        ],
+      },
+      sourceMessages: [],
+      admittedAt: 1,
+    });
+    assert.equal(firstAdmission.kind, 'admitted');
+    const secondAdmission = await execution.agentRunStore.admitRootTurn({
+      sessionId: source.id,
+      turnId: 'turn-2',
+      proposedRunId: 'run-turn-2',
+      proposedUserMessageId: 'user-2',
+      execution: { kind: 'external_message' },
+      previousRootTurnId: 'turn-1',
+      normalizedInput: { text: 'second' },
+      sourceMessages: [],
+      admittedAt: 3,
+    });
+    assert.equal(secondAdmission.kind, 'admitted');
     const graphId = agentGraphIdForRootSession(linkedChildSource.id);
     const graphWorkId = `graph_work_${'1'.repeat(32)}`;
     const graphOperatorId = `graph_operator_${'2'.repeat(32)}`;
@@ -1569,6 +1624,19 @@ async function verifyDurableBranch(
     assert.equal(
       (await execution.sessionStore.readHeaderSnapshot(lineageBranchTargetId)).parentSessionId,
       lineageRevisionTargetId,
+    );
+    const copiedLineage = await execution.agentRunStore.listRootTurnAdmissionsForRecovery(
+      lineageBranchTargetId,
+    );
+    assert.deepEqual(
+      copiedLineage.map((admission) => ({
+        turnId: admission.turnId,
+        previousRootTurnId: admission.previousRootTurnId,
+      })),
+      [
+        { turnId: 'turn-1', previousRootTurnId: null },
+        { turnId: 'lineage-branch-first-new-turn', previousRootTurnId: 'turn-1' },
+      ],
     );
     const sideConversationHeader = await execution.sessionStore.readHeaderSnapshot(
       graphSideConversationTargetId,
