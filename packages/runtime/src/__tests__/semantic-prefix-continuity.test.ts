@@ -321,6 +321,51 @@ test('selects the predecessor from the durable previous-root-turn authority', as
   if (resolved.kind === 'attempt') assert.equal(resolved.attempt.attemptId, 'previous');
 });
 
+test('selects the unique durable continuation tip of the previous root turn', async () => {
+  const source = modelAttempt({
+    attemptId: 'source-attempt',
+    runId: 'source-run',
+    turnId: 'turn-1',
+  });
+  const continuation = modelAttempt({
+    attemptId: 'continuation-attempt',
+    runId: 'continuation-run',
+    turnId: 'turn-1',
+  });
+  const current = modelAttempt({
+    attemptId: 'current',
+    runId: 'current-run',
+    turnId: 'turn-2',
+  });
+
+  const resolved = await resolveRequestPrefixPredecessor({
+    current,
+    lineage: {},
+    store: {
+      readRootTurnAdmission: async () => ({
+        runId: 'current-run',
+        previousRootTurnId: 'turn-1',
+      }),
+      listSessionRuns: async () => [
+        { runId: 'source-run', turnId: 'turn-1' },
+        {
+          runId: 'continuation-run',
+          turnId: 'turn-1',
+          parentRunId: 'source-run',
+          continuationSource: { kind: 'safe_boundary' },
+        },
+      ],
+      readEvents: async (_sessionId, runId) =>
+        runId === 'source-run' ? [attemptEvent(source)] : [attemptEvent(continuation)],
+    },
+  });
+
+  assert.equal(resolved.kind, 'attempt');
+  if (resolved.kind === 'attempt') {
+    assert.equal(resolved.attempt.attemptId, 'continuation-attempt');
+  }
+});
+
 test('a retry selects only the previous physical attempt of its logical call', async () => {
   const previous = modelAttempt({ attemptId: 'attempt-0', attempt: 0 });
   const unrelated = modelAttempt({

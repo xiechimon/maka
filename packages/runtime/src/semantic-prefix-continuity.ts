@@ -140,15 +140,11 @@ export async function resolveRequestPrefixPredecessor(input: {
   const sourceRuns = (await store.listSessionRuns(current.sessionId)).filter(
     (run) => run.turnId === predecessorTurnId && isSessionInlineRun(run),
   );
-  const candidatesByRun = await Promise.all(
-    sourceRuns.map(async (run) => ({
-      runId: run.runId,
-      attempts: await readCanonicalMainAttempts(store, current.sessionId, run.runId),
-    })),
+  const tip = uniqueDurableRunTip(sourceRuns);
+  if (!tip) return { kind: 'unavailable' };
+  return latestPhysicalAttempt(
+    await readCanonicalMainAttempts(store, current.sessionId, tip.runId),
   );
-  const nonEmpty = candidatesByRun.filter((candidate) => candidate.attempts.length > 0);
-  if (nonEmpty.length !== 1) return { kind: 'unavailable' };
-  return latestPhysicalAttempt(nonEmpty[0]!.attempts);
 }
 
 /**
@@ -337,4 +333,29 @@ function latestPhysicalAttempt(
   const onStep = candidates.filter((candidate) => candidate.step === highestStep);
   const highestAttempt = Math.max(...onStep.map((candidate) => candidate.attempt));
   return uniqueAttempt(onStep.filter((candidate) => candidate.attempt === highestAttempt));
+}
+
+function uniqueDurableRunTip<T extends { readonly runId: string; readonly parentRunId?: string }>(
+  runs: readonly T[],
+): T | undefined {
+  const byId = new Map(runs.map((run) => [run.runId, run]));
+  if (byId.size !== runs.length) return undefined;
+
+  const childByParent = new Map<string, string>();
+  for (const run of runs) {
+    if (!run.parentRunId || !byId.has(run.parentRunId)) continue;
+    if (childByParent.has(run.parentRunId)) return undefined;
+    childByParent.set(run.parentRunId, run.runId);
+  }
+  const tips = runs.filter((run) => !childByParent.has(run.runId));
+  if (tips.length !== 1) return undefined;
+
+  const visited = new Set<string>();
+  let cursor: T | undefined = tips[0];
+  while (cursor) {
+    if (visited.has(cursor.runId)) return undefined;
+    visited.add(cursor.runId);
+    cursor = cursor.parentRunId ? byId.get(cursor.parentRunId) : undefined;
+  }
+  return visited.size === runs.length ? tips[0] : undefined;
 }
