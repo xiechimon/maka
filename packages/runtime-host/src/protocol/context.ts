@@ -119,7 +119,7 @@ export type ContextDiagnosticsResult =
         readonly estimatedTokens: number;
       };
       /** Runtime-owned semantic verdict; distinct from provider cache usage. */
-      readonly requestPrefix?: ContextDiagnosticsRequestPrefix;
+      readonly requestPrefix: ContextDiagnosticsRequestPrefix;
     };
 
 const QUERY_ERRORS = [
@@ -218,15 +218,8 @@ function decodeContextDiagnosticsResult(value: unknown): ContextDiagnosticsResul
   const available = requireShapedRecord(
     record,
     'Available context diagnostics',
-    ['status', 'providerId', 'modelId', 'completedAt'],
-    [
-      'inputTokens',
-      'cacheReadInputTokens',
-      'contextWindow',
-      'composition',
-      'compaction',
-      'requestPrefix',
-    ],
+    ['status', 'providerId', 'modelId', 'completedAt', 'requestPrefix'],
+    ['inputTokens', 'cacheReadInputTokens', 'contextWindow', 'composition', 'compaction'],
   );
   return {
     status: 'available',
@@ -253,9 +246,7 @@ function decodeContextDiagnosticsResult(value: unknown): ContextDiagnosticsResul
     ...(available.compaction === undefined
       ? {}
       : { compaction: decodeContextDiagnosticsCompaction(available.compaction) }),
-    ...(available.requestPrefix === undefined
-      ? {}
-      : { requestPrefix: decodeContextDiagnosticsRequestPrefix(available.requestPrefix) }),
+    requestPrefix: decodeContextDiagnosticsRequestPrefix(available.requestPrefix),
   };
 }
 

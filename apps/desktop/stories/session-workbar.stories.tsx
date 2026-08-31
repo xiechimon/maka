@@ -657,6 +657,11 @@ const populatedContext: ContextDiagnosticsResult = {
   // one — the bar splits the prompt only when the snapshot reports it.
   cacheReadInputTokens: 15_200,
   contextWindow: 200_000,
+  requestPrefix: {
+    status: 'preserved',
+    previousSegmentCount: 8,
+    preservedSegmentCount: 8,
+  },
   composition: {
     segments: [
       { kind: 'system_instructions', bytes: 12_000 },
@@ -710,6 +715,11 @@ const unrecordedContext: ContextDiagnosticsResult = {
   completedAt: NOW + 42_900,
   inputTokens: 18_900,
   contextWindow: 200_000,
+  requestPrefix: {
+    status: 'unavailable',
+    previousSegmentCount: 0,
+    preservedSegmentCount: 0,
+  },
 };
 
 const emptyTrace: SessionTrace = {

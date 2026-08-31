@@ -208,6 +208,21 @@ test('context operations reject open shapes and invalid diagnostics', () => {
   assert.throws(
     () =>
       decodeHostFrame({
+        requestId: 'request-query-missing-prefix',
+        operation: 'context.diagnostics.query',
+        ok: true,
+        result: {
+          status: 'available',
+          providerId: 'openrouter',
+          modelId: 'openrouter/free',
+          completedAt: 10,
+        },
+      }),
+    isProtocolError,
+  );
+  assert.throws(
+    () =>
+      decodeHostFrame({
         requestId: 'request-query-prefix',
         operation: 'context.diagnostics.query',
         ok: true,
