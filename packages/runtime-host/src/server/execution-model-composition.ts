@@ -154,6 +154,17 @@ export async function createHostAiSdkBackend(input: HostAiSdkBackendInput): Prom
     target.model,
     input.context.header.thinkingLevel,
   );
+  const effectiveModelRuntime = resolveModelRuntime(target.connection, target.model);
+  const requestPrefixDomain = stableHash({
+    schemaVersion: 1,
+    connectionId: target.requestPrefixDomainBasis.connectionId,
+    providerType: target.connection.providerType,
+    modelId: target.model,
+    endpoint: effectiveModelRuntime.baseUrl,
+    wire: effectiveModelRuntime.wire,
+    connectionCredential: target.requestPrefixDomainBasis.connectionCredential,
+    requestHeadersCredential: target.requestPrefixDomainBasis.requestHeadersCredential,
+  });
   const contextWindow = resolveSelectedModelContextWindow(target.connection, target.model);
   let modelComposition: HostRunComposer;
   try {
@@ -426,6 +437,7 @@ export async function createHostAiSdkBackend(input: HostAiSdkBackendInput): Prom
         },
         lookupPricing: pricing,
         recordModelCallAttempt,
+        requestPrefixDomain,
         assertModelCallAccountingReady,
         persistPreparedRequestArtifact,
         recordToolInvocation: (event) => recordToolInvocation({ repo: telemetry }, event),

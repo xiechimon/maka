@@ -264,7 +264,10 @@ function sameRequestDomain(current: ModelCallAttempt, previous: ModelCallAttempt
     current.sessionId !== previous.sessionId ||
     current.connectionSlug !== previous.connectionSlug ||
     current.providerId !== previous.providerId ||
-    current.modelId !== previous.modelId
+    current.modelId !== previous.modelId ||
+    current.requestPrefixDomain === undefined ||
+    previous.requestPrefixDomain === undefined ||
+    current.requestPrefixDomain !== previous.requestPrefixDomain
   ) {
     return false;
   }

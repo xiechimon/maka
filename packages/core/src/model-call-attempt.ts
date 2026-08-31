@@ -139,6 +139,14 @@ export type RequestPrefixPredecessor =
   | { kind: 'unavailable' }
   | { kind: 'attempt'; attemptId: string };
 
+/**
+ * Secret-free identity of the effective provider/cache domain for one request.
+ *
+ * The Host derives this from facts known at dispatch. The digest qualifies
+ * whether two observations may be compared; it is not another observation.
+ */
+export type RequestPrefixDomainFingerprint = `sha256:${string}`;
+
 export interface ModelCallAttempt {
   schemaVersion: typeof MODEL_CALL_ATTEMPT_SCHEMA_VERSION;
 
@@ -180,6 +188,8 @@ export interface ModelCallAttempt {
   captureArtifactId?: string;
   /** Semantic request actually prepared for this dispatched physical attempt. */
   requestObservation?: PreparedRequestObservation;
+  /** Effective non-secret request domain captured by the dispatch authority. */
+  requestPrefixDomain?: RequestPrefixDomainFingerprint;
   /** Explicit predecessor authority for main-lane semantic prefix continuity. */
   requestPrefixPredecessor?: RequestPrefixPredecessor;
 
@@ -240,6 +250,7 @@ const MODEL_CALL_ATTEMPT_SHAPE = defineObjectShape<ModelCallAttempt>()(
     'contextWindow',
     'captureArtifactId',
     'requestObservation',
+    'requestPrefixDomain',
     'requestPrefixPredecessor',
     'timeToFirstTokenMs',
     'finishReason',
@@ -449,6 +460,7 @@ export function decodeModelCallAttempt(value: unknown): ModelCallAttempt {
     isOptionalString(value.captureArtifactId) &&
     (value.requestObservation === undefined ||
       isPreparedRequestObservation(value.requestObservation)) &&
+    (value.requestPrefixDomain === undefined || isSha256Digest(value.requestPrefixDomain)) &&
     (value.requestPrefixPredecessor === undefined ||
       isRequestPrefixPredecessor(value.requestPrefixPredecessor)) &&
     isFiniteNumber(value.startedAt) &&
@@ -480,6 +492,9 @@ export function decodeModelCallAttempt(value: unknown): ModelCallAttempt {
   }
   if (value.requestPrefixPredecessor !== undefined && value.callKind !== 'main') {
     throw new Error('ModelCallAttempt non-main call carries requestPrefixPredecessor');
+  }
+  if (value.requestPrefixDomain !== undefined && value.callKind !== 'main') {
+    throw new Error('ModelCallAttempt non-main call carries requestPrefixDomain');
   }
   // `costBasis` and `costUsd` travel together in both directions. A price we
   // could not resolve must never be published as an amount, and a priced record

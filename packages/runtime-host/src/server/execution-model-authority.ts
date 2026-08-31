@@ -737,6 +737,14 @@ interface ResolvedExecutionTarget {
   readonly oauthBinding?: HostOAuthExecutionBinding;
   readonly networkProxy: RuntimePolicy['networkProxy'];
   readonly proxySecret?: string;
+  readonly requestPrefixDomainBasis: {
+    readonly connectionId: string;
+    readonly connectionCredential: { readonly credentialId: string; readonly revision: number } | null;
+    readonly requestHeadersCredential: {
+      readonly credentialId: string;
+      readonly revision: number;
+    } | null;
+  };
 }
 
 async function resolveDailyReviewHeader(
@@ -852,6 +860,11 @@ export async function resolveExecutionTarget(
   const requestHeaders = resolved.secretMaterial.requestHeaders
     ? parseRequestHeaders(resolved.secretMaterial.requestHeaders.secret)
     : {};
+  const requestPrefixDomainBasis = {
+    connectionId: resolved.connection.connectionId,
+    connectionCredential: credentialVersionBasis(resolved.secretMaterial.connection),
+    requestHeadersCredential: credentialVersionBasis(resolved.secretMaterial.requestHeaders),
+  };
   if (provider.authKind === 'oauth_token') {
     const material = resolved.secretMaterial.connection;
     if (!material) {
@@ -876,6 +889,7 @@ export async function resolveExecutionTarget(
         createRefreshTransport: () => createFetchTransport(refreshProxy),
       }),
       networkProxy: resolved.networkProxy,
+      requestPrefixDomainBasis,
       ...(resolved.secretMaterial.networkProxy
         ? { proxySecret: resolved.secretMaterial.networkProxy.secret }
         : {}),
@@ -888,10 +902,21 @@ export async function resolveExecutionTarget(
     apiKey: resolved.secretMaterial.connection?.secret ?? '',
     requestHeaders,
     networkProxy: resolved.networkProxy,
+    requestPrefixDomainBasis,
     ...(resolved.secretMaterial.networkProxy
       ? { proxySecret: resolved.secretMaterial.networkProxy.secret }
       : {}),
   };
+}
+
+function credentialVersionBasis(
+  material:
+    | { readonly credentialId: string; readonly revision: number }
+    | undefined,
+): { readonly credentialId: string; readonly revision: number } | null {
+  return material
+    ? { credentialId: material.credentialId, revision: material.revision }
+    : null;
 }
 
 export function readDuringBackendCreation<T>(

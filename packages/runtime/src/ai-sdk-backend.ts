@@ -761,6 +761,8 @@ export interface AiSdkBackendInput extends AiSdkCompactionCapabilities {
    * One object so a layer cannot forward half of it (#2323).
    */
   recordModelCallAttempt?: (commit: ModelCallCommit<ModelCallAttempt>) => void | Promise<void>;
+  /** Dispatch-owned, secret-free qualifier for main request-prefix comparison. */
+  requestPrefixDomain?: ModelCallAttempt['requestPrefixDomain'];
   /**
    * Pre-dispatch accounting gate, paired with `recordModelCallAttempt` and read
    * only when it is present. Throws when the canonical record could not be
@@ -3265,6 +3267,9 @@ export class AiSdkBackend implements AgentBackend {
       connectionSlug: this.input.connection.slug,
       providerId: this.input.connection.providerType,
       callKind,
+      ...(callKind === 'main' && this.input.requestPrefixDomain !== undefined
+        ? { requestPrefixDomain: this.input.requestPrefixDomain }
+        : {}),
       ...(identity?.historyCompactRoute
         ? { historyCompactRoute: identity.historyCompactRoute }
         : {}),

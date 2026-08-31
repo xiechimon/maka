@@ -611,6 +611,48 @@ test('provider dispatch fails closed when the Run Composition commit fails', asy
   }
 });
 
+test('canonical attempts carry the dispatch-owned credential and transport domain', async () => {
+  const provider = await startProvider();
+  const send = async (credentialRevision: number): Promise<ModelCallAttempt> => {
+    const attempts: ModelCallAttempt[] = [];
+    const backend = await createHostAiSdkBackend(
+      backendCreationFixture({
+        abortSignal: new AbortController().signal,
+        resolveExecutionConnection: async () =>
+          readyExecutionConnection(provider.baseUrl, { credentialRevision }),
+        readPricing: async () => ({ revision: 0, overrides: [] }),
+        recordModelCallAttempt: async ({ attempt }) => {
+          attempts.push(attempt);
+        },
+      }),
+    );
+    try {
+      for await (const _event of backend.send({
+        invocationId: `domain-invocation-${credentialRevision}`,
+        runId: `domain-run-${credentialRevision}`,
+        turnId: `domain-turn-${credentialRevision}`,
+        text: 'Keep this semantic request stable.',
+        context: [],
+      })) {
+        // Drain the request so canonical settlement runs.
+      }
+    } finally {
+      await backend.dispose();
+    }
+    assert.equal(attempts.length, 1);
+    return attempts[0]!;
+  };
+
+  try {
+    const before = await send(1);
+    const afterCredentialRotation = await send(2);
+    assert.match(before.requestPrefixDomain ?? '', /^sha256:[a-f0-9]{64}$/);
+    assert.notEqual(afterCredentialRotation.requestPrefixDomain, before.requestPrefixDomain);
+  } finally {
+    await provider.close();
+  }
+});
+
 test('Codex OAuth history compaction falls back to a text checkpoint after native rejection', async () => {
   const modelId = 'gpt-5.6-sol';
   const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
@@ -3696,11 +3738,14 @@ function readyExecutionConnection(
   customization: {
     readonly requestHeaders?: Readonly<Record<string, string>>;
     readonly requestBodyOverlay?: Readonly<Record<string, unknown>>;
+    readonly credentialRevision?: number;
   } = {},
 ) {
   return {
     kind: 'ready',
     connection: {
+      connectionId: '11111111-1111-4111-8111-111111111111',
+      revision: 1,
       slug: 'backend-creation-connection',
       providerType: 'moonshot',
       ...(baseUrl ? { baseUrl } : {}),
@@ -3719,9 +3764,29 @@ function readyExecutionConnection(
     },
     networkProxy: { enabled: false },
     secretMaterial: {
-      connection: { secret: API_KEY },
+      connection: {
+        secret: API_KEY,
+        credentialId: '22222222-2222-4222-8222-222222222222',
+        revision: customization.credentialRevision ?? 1,
+        locator: {
+          scope: 'connection',
+          connectionId: '11111111-1111-4111-8111-111111111111',
+          kind: 'api_key',
+        },
+      },
       ...(customization.requestHeaders
-        ? { requestHeaders: { secret: JSON.stringify(customization.requestHeaders) } }
+        ? {
+            requestHeaders: {
+              secret: JSON.stringify(customization.requestHeaders),
+              credentialId: '33333333-3333-4333-8333-333333333333',
+              revision: 1,
+              locator: {
+                scope: 'connection',
+                connectionId: '11111111-1111-4111-8111-111111111111',
+                kind: 'request_headers',
+              },
+            },
+          }
         : {}),
     },
   };

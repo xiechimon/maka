@@ -153,6 +153,8 @@ export interface ModelCallAccountingInput {
    */
   providerId?: string;
   callKind: ModelCallKind;
+  /** Host-qualified effective provider/cache domain for main-lane comparisons. */
+  requestPrefixDomain?: ModelCallAttempt['requestPrefixDomain'];
   historyCompactRoute?: ModelCallAttempt['historyCompactRoute'];
   /**
    * Commits the attempt, and with it the derived latest-context row when this
@@ -591,6 +593,9 @@ export class ProviderRequestTracker {
         : {}),
       providerId: accounting.providerId ?? record.providerId,
       modelId: record.modelId,
+      ...(accounting.requestPrefixDomain !== undefined
+        ? { requestPrefixDomain: accounting.requestPrefixDomain }
+        : {}),
       ...(context.contextWindow !== undefined ? { contextWindow: context.contextWindow } : {}),
       ...(record.captureArtifactId !== undefined
         ? { captureArtifactId: record.captureArtifactId }

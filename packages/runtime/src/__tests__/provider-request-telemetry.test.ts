@@ -867,6 +867,7 @@ describe('canonical model-call accounting', () => {
     withoutCapture?: boolean;
     callKind?: ModelCallAttempt['callKind'];
     historyCompactRoute?: ModelCallAttempt['historyCompactRoute'];
+    requestPrefixDomain?: ModelCallAttempt['requestPrefixDomain'];
   }): telemetry.ProviderRequestTracker {
     let n = 0;
     return new telemetry.ProviderRequestTracker({
@@ -881,6 +882,9 @@ describe('canonical model-call accounting', () => {
         sessionId: 'session-1',
         resolveRunId: overrides.resolveRunId ?? (() => 'run-1'),
         callKind: overrides.callKind ?? 'main',
+        ...(overrides.requestPrefixDomain
+          ? { requestPrefixDomain: overrides.requestPrefixDomain }
+          : {}),
         ...(overrides.historyCompactRoute
           ? { historyCompactRoute: overrides.historyCompactRoute }
           : {}),
@@ -890,6 +894,27 @@ describe('canonical model-call accounting', () => {
       },
     });
   }
+
+  test('canonical accounting carries the dispatch-owned request-prefix domain', async () => {
+    const recorded: ModelCallAttempt[] = [];
+    const requestPrefixDomain = `sha256:${'d'.repeat(64)}` as const;
+    const tracker = accountingTracker({
+      requestPrefixDomain,
+      record: ({ attempt }) => {
+        recorded.push(attempt);
+      },
+    });
+
+    const result = await tracker.trackStream({
+      providerId: 'anthropic',
+      modelId: 'claude-test',
+      params: preparedParams('hello'),
+      doStream: async () => ({ stream: streamOf([finishPart()]) }),
+    });
+    await drain(result.stream);
+
+    assert.equal(recorded[0]?.requestPrefixDomain, requestPrefixDomain);
+  });
 
   test('a capture abandoned before dispatch never enters the canonical sent sequence', async () => {
     const recorded: ModelCallAttempt[] = [];

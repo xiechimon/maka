@@ -127,6 +127,17 @@ describe('ModelCallAttempt codec', () => {
     });
   });
 
+  test('accepts one non-secret request-prefix domain fingerprint', () => {
+    const requestPrefixDomain = `sha256:${'c'.repeat(64)}` as const;
+    const decoded = decodeModelCallAttempt(
+      attempt({
+        requestPrefixDomain,
+      }),
+    );
+
+    assert.equal(decoded.requestPrefixDomain, requestPrefixDomain);
+  });
+
   test('accepts bounded provider failure diagnostics on history compaction calls', () => {
     const decoded = decodeModelCallAttempt(
       attempt({

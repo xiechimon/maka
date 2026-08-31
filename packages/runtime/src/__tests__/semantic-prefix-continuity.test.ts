@@ -232,6 +232,51 @@ test('does not compare equal content across a different provider domain', () => 
   );
 });
 
+test('does not compare equal content across different effective request domains', () => {
+  const request = observation([segment('message', 0, 'user-1', 'user')]);
+
+  assert.deepEqual(
+    deriveAttemptSemanticPrefixContinuity(
+      modelAttempt({
+        attemptId: 'current',
+        requestPrefixDomain: digest('connection-account-b'),
+        requestObservation: request,
+      }),
+      {
+        kind: 'attempt',
+        attempt: modelAttempt({
+          attemptId: 'previous',
+          requestPrefixDomain: digest('connection-account-a'),
+          requestObservation: request,
+        }),
+      },
+    ),
+    { status: 'unavailable', previousSegmentCount: 0, preservedSegmentCount: 0 },
+  );
+});
+
+test('does not compare a current domain-aware request to a historical unqualified attempt', () => {
+  const request = observation([segment('message', 0, 'user-1', 'user')]);
+
+  assert.deepEqual(
+    deriveAttemptSemanticPrefixContinuity(
+      modelAttempt({
+        attemptId: 'current',
+        requestPrefixDomain: digest('connection-account-a'),
+        requestObservation: request,
+      }),
+      {
+        kind: 'attempt',
+        attempt: modelAttempt({
+          attemptId: 'previous',
+          requestObservation: request,
+        }),
+      },
+    ),
+    { status: 'unavailable', previousSegmentCount: 0, preservedSegmentCount: 0 },
+  );
+});
+
 test('selects the predecessor from the durable previous-root-turn authority', async () => {
   const previous = modelAttempt({
     attemptId: 'previous',
@@ -368,6 +413,7 @@ function modelAttempt(overrides: Partial<ModelCallAttempt> = {}): ModelCallAttem
     connectionSlug: 'primary',
     providerId: 'anthropic',
     modelId: 'claude',
+    requestPrefixDomain: digest('default-request-domain'),
     startedAt: 1,
     completedAt: 2,
     latencyMs: 1,

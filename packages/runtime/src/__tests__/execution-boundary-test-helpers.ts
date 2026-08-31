@@ -36,6 +36,9 @@ type TestAiSdkBackendInput = Omit<AiSdkBackendInput, 'readExecutionBoundary'> &
 export function createTestAiSdkBackend(input: TestAiSdkBackendInput): AiSdkBackend {
   return new AiSdkBackend({
     readExecutionBoundary: readExternalExecutionBoundary,
+    requestPrefixDomain:
+      input.requestPrefixDomain ??
+      'sha256:7d796c7f324369cc3cf7b86bcb87ffa59c0c8b964e347c57ca9e6e16618df443',
     ...input,
   });
 }
