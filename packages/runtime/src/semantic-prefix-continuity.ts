@@ -202,6 +202,10 @@ export function deriveSemanticPrefixContinuity(input: {
   for (let index = 0; index < previous.length; index += 1) {
     const before = previous[index];
     const after = current[index];
+    if (!after || !sameSegmentIdentity(before!, after)) {
+      firstDivergence = index;
+      break;
+    }
     if (before?.comparison === 'opaque' || after?.comparison === 'opaque') {
       firstOpaque = index;
       break;
@@ -232,6 +236,18 @@ export function deriveSemanticPrefixContinuity(input: {
     previousSegmentCount,
     preservedSegmentCount: previousSegmentCount,
   };
+}
+
+function sameSegmentIdentity(
+  left: PreparedRequestObservationSegment,
+  right: PreparedRequestObservationSegment,
+): boolean {
+  return (
+    left.kind === right.kind &&
+    left.index === right.index &&
+    left.role === right.role &&
+    left.label === right.label
+  );
 }
 
 function comparableSegments(observation: PreparedRequestObservation) {

@@ -163,6 +163,24 @@ test('reports unknown instead of preserved across an opaque segment', () => {
   );
 });
 
+test('reports a known segment-structure change before opaque content', () => {
+  const previous = observation([opaqueSegment('message', 0, 'redacted-before', 1, 'assistant')]);
+  const current = observation([opaqueSegment('system_prompt', 0, 'redacted-after', 1)]);
+
+  assert.deepEqual(
+    deriveSemanticPrefixContinuity({
+      current,
+      predecessor: { kind: 'observation', observation: previous },
+    }),
+    {
+      status: 'diverged',
+      previousSegmentCount: 1,
+      preservedSegmentCount: 0,
+      firstDivergentSegment: { kind: 'system_prompt', index: 0 },
+    },
+  );
+});
+
 test('does not let an appended opaque tail hide a fully preserved prefix', () => {
   const previous = observation([segment('message', 0, 'user-1', 'user')]);
 
